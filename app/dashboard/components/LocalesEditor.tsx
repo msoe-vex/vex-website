@@ -6,11 +6,6 @@ import { locales as defaultLocales } from "@/app/data/locales";
 type LocalesType = typeof defaultLocales;
 type SectionId = "contact" | "mission" | "branding" | "sections" | "footer";
 
-interface LocalesEditorProps {
-    locales: LocalesType;
-    onChange: (updated: LocalesType) => void;
-}
-
 interface FieldSpec {
     path: string[];
     label: string;
@@ -29,29 +24,26 @@ const SECTION_TABS: { id: SectionId; label: string }[] = [
     { id: "footer", label: "Footer & Legal" },
 ];
 
-const CONTACT_FIELDS: FieldSpec[] = [
-    { path: ["contact", "heading"], label: "Section Heading" },
-    { path: ["contact", "sectionSubtitle"], label: "Section Subtitle" },
-    { path: ["contact", "description"], label: "Section Description", kind: "textarea", rows: 2, full: true },
-];
-
 const CHANNELS = [
     { name: "Discord", dotClass: "bg-[#5865F2]", urlLabel: "Invite Link", urlType: "url" as const, urlKey: "discordUrl", btnKey: "discordButton" },
     { name: "Email Contact", dotClass: "bg-[#c5050c]", urlLabel: "Email Address", urlType: "email" as const, urlKey: "emailAddress", btnKey: "emailButton" },
     { name: "GitHub Page", dotClass: "bg-gray-400", urlLabel: "Organization URL", urlType: "url" as const, urlKey: "githubUrl", btnKey: "githubButton" },
 ];
 
-const DONATION_CTA_FIELDS: FieldSpec[] = [
-    { path: ["donors", "ctaButton"], label: "Donor Button Label", placeholder: "Become a Donor →" },
-    { path: ["donors", "donorSubject"], label: "Donation Email Subject Line", placeholder: "Donation Inquiry" },
-];
-
-const MISSION_FIELDS: FieldSpec[] = [
-    { path: ["mission", "title"], label: "Mission Section Title", full: true },
-    { path: ["mission", "statement"], label: "Mission Statement Paragraph", kind: "textarea", rows: 4, full: true },
-];
-
-const SECTION_FIELDS: Record<"branding" | "sections" | "footer", FieldSpec[]> = {
+const FIELD_GROUPS: Record<"contactTop" | "donationCta" | "mission" | "branding" | "sections" | "footer", FieldSpec[]> = {
+    contactTop: [
+        { path: ["contact", "heading"], label: "Section Heading" },
+        { path: ["contact", "sectionSubtitle"], label: "Section Subtitle" },
+        { path: ["contact", "description"], label: "Section Description", kind: "textarea", rows: 2, full: true },
+    ],
+    donationCta: [
+        { path: ["donors", "ctaButton"], label: "Donor Button Label", placeholder: "Become a Donor →" },
+        { path: ["donors", "donorSubject"], label: "Donation Email Subject Line", placeholder: "Donation Inquiry" },
+    ],
+    mission: [
+        { path: ["mission", "title"], label: "Mission Section Title", full: true },
+        { path: ["mission", "statement"], label: "Mission Statement Paragraph", kind: "textarea", rows: 4, full: true },
+    ],
     branding: [
         { path: ["branding", "teamName"], label: "Team Name" },
         { path: ["branding", "shortName"], label: "Short Name" },
@@ -80,26 +72,19 @@ const SECTION_FIELDS: Record<"branding" | "sections" | "footer", FieldSpec[]> = 
 };
 
 function getAtPath(obj: Record<string, unknown>, path: string[]): string {
-    let cur: unknown = obj;
-    for (const key of path) cur = (cur as Record<string, unknown>)[key];
-    return String(cur ?? "");
+    return String(path.reduce<unknown>((cur, key) => (cur as Record<string, unknown>)[key], obj) ?? "");
 }
 
 function setAtPath<T extends Record<string, unknown>>(obj: T, path: string[], value: unknown): T {
     if (path.length === 0) return value as T;
     const [head, ...rest] = path;
-    return {
-        ...obj,
-        [head]: rest.length === 0 ? value : setAtPath(obj[head] as Record<string, unknown>, rest, value),
-    };
+    return { ...obj, [head]: rest.length === 0 ? value : setAtPath(obj[head] as Record<string, unknown>, rest, value) };
 }
 
-export default function LocalesEditor({ locales, onChange }: LocalesEditorProps) {
+export default function LocalesEditor({ locales, onChange }: { locales: LocalesType; onChange: (updated: LocalesType) => void }) {
     const [activeSection, setActiveSection] = useState<SectionId>("contact");
-
-    const updateNested = (path: string[], value: unknown) => {
+    const updateNested = (path: string[], value: unknown) =>
         onChange(setAtPath(locales as unknown as Record<string, unknown>, path, value) as LocalesType);
-    };
 
     const renderFieldGrid = (fields: FieldSpec[]) => (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -110,20 +95,9 @@ export default function LocalesEditor({ locales, onChange }: LocalesEditorProps)
                     <div key={field.path.join(".")} className={field.full ? "md:col-span-2" : undefined}>
                         <label className="dash-label">{field.label}</label>
                         {field.kind === "textarea" ? (
-                            <textarea
-                                rows={field.rows ?? 3}
-                                value={value}
-                                onChange={(e) => updateNested(field.path, e.target.value)}
-                                className={cls}
-                            />
+                            <textarea rows={field.rows ?? 3} value={value} onChange={(e) => updateNested(field.path, e.target.value)} className={cls} />
                         ) : (
-                            <input
-                                type={field.kind ?? "text"}
-                                value={value}
-                                placeholder={field.placeholder}
-                                onChange={(e) => updateNested(field.path, e.target.value)}
-                                className={cls}
-                            />
+                            <input type={field.kind ?? "text"} value={value} placeholder={field.placeholder} onChange={(e) => updateNested(field.path, e.target.value)} className={cls} />
                         )}
                     </div>
                 );
@@ -135,23 +109,12 @@ export default function LocalesEditor({ locales, onChange }: LocalesEditorProps)
         <div className="dash-editor-card flex flex-col gap-6">
             <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-[#2b2b2b] pb-4 gap-4">
                 <div>
-                    <h2 className="text-base font-black uppercase tracking-tight text-white">
-                        Website Copy &amp; Social Settings
-                    </h2>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                        Customize Discord, email, GitHub links, mission pillars, hero branding, and footer copy.
-                    </p>
+                    <h2 className="text-base font-black uppercase tracking-tight text-white">Website Copy &amp; Social Settings</h2>
+                    <p className="text-xs text-gray-400 mt-0.5">Customize Discord, email, GitHub links, mission pillars, hero branding, and footer copy.</p>
                 </div>
-
                 <div className="flex flex-wrap gap-1.5">
                     {SECTION_TABS.map((tab) => (
-                        <button
-                            key={tab.id}
-                            onClick={() => setActiveSection(tab.id)}
-                            className={`dash-tab px-3 py-1.5 ${
-                                activeSection === tab.id ? "dash-tab-active" : "dash-tab-inactive"
-                            }`}
-                        >
+                        <button key={tab.id} onClick={() => setActiveSection(tab.id)} className={`dash-tab px-3 py-1.5 ${activeSection === tab.id ? "dash-tab-active" : "dash-tab-inactive"}`}>
                             {tab.label}
                         </button>
                     ))}
@@ -160,12 +123,9 @@ export default function LocalesEditor({ locales, onChange }: LocalesEditorProps)
 
             {activeSection === "contact" && (
                 <div className="flex flex-col gap-5">
-                    {renderFieldGrid(CONTACT_FIELDS)}
-
+                    {renderFieldGrid(FIELD_GROUPS.contactTop)}
                     <div className="border-t border-[#26262a] pt-4">
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#c5050c] block mb-3">
-                            Direct Social &amp; Communication Channels
-                        </span>
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#c5050c] block mb-3">Direct Social &amp; Communication Channels</span>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             {CHANNELS.map((ch) => (
                                 <div key={ch.name} className="dash-channel-card">
@@ -175,81 +135,51 @@ export default function LocalesEditor({ locales, onChange }: LocalesEditorProps)
                                     </div>
                                     <div>
                                         <label className="dash-label">{ch.urlLabel}</label>
-                                        <input
-                                            type={ch.urlType}
-                                            value={locales.contact[ch.urlKey as keyof typeof locales.contact]}
-                                            onChange={(e) => updateNested(["contact", ch.urlKey], e.target.value)}
-                                            className="dash-input font-mono"
-                                        />
+                                        <input type={ch.urlType} value={locales.contact[ch.urlKey as keyof typeof locales.contact]} onChange={(e) => updateNested(["contact", ch.urlKey], e.target.value)} className="dash-input font-mono" />
                                     </div>
                                     <div>
                                         <label className="dash-label">Button Text</label>
-                                        <input
-                                            type="text"
-                                            value={locales.contact[ch.btnKey as keyof typeof locales.contact]}
-                                            onChange={(e) => updateNested(["contact", ch.btnKey], e.target.value)}
-                                            className="dash-input"
-                                        />
+                                        <input type="text" value={locales.contact[ch.btnKey as keyof typeof locales.contact]} onChange={(e) => updateNested(["contact", ch.btnKey], e.target.value)} className="dash-input" />
                                     </div>
                                 </div>
                             ))}
                         </div>
                     </div>
-
                     <div className="border-t border-[#26262a] pt-4">
-                        <span className="text-xs font-bold uppercase tracking-wider text-[#c5050c] block mb-1">
-                            Donation Call-To-Action (Donors Section)
-                        </span>
-                        <p className="text-[11px] text-gray-400 mb-3">
-                            Configures the donation inquiry email button shown on the homepage donors scroller. It automatically addresses inquiries to your configured email above.
-                        </p>
-                        {renderFieldGrid(DONATION_CTA_FIELDS)}
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#c5050c] block mb-1">Donation Call-To-Action (Donors Section)</span>
+                        <p className="text-[11px] text-gray-400 mb-3">Configures the donation inquiry email button shown on the homepage donors scroller. It automatically addresses inquiries to your configured email above.</p>
+                        {renderFieldGrid(FIELD_GROUPS.donationCta)}
                     </div>
                 </div>
             )}
 
             {activeSection === "mission" && (
                 <div className="flex flex-col gap-5">
-                    {renderFieldGrid(MISSION_FIELDS)}
+                    {renderFieldGrid(FIELD_GROUPS.mission)}
                     <div>
-                        <label className="block text-xs font-bold uppercase tracking-wider text-gray-300 mb-2">
-                            The Three Engineering Pillars
-                        </label>
+                        <label className="block text-xs font-bold uppercase tracking-wider text-gray-300 mb-2">The Three Engineering Pillars</label>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {locales.mission.pillars.map((pillar, idx) => (
-                                <div key={idx} className="bg-[#1a1a1d] border border-[#2e2e32] p-4 flex flex-col gap-2">
-                                    <span className="text-xs font-mono font-bold text-[#c5050c]">
-                                        Pillar #{pillar.number}
-                                    </span>
-                                    <input
-                                        type="text"
-                                        value={pillar.label}
-                                        onChange={(e) => {
-                                            const next = [...locales.mission.pillars];
-                                            next[idx] = { ...pillar, label: e.target.value };
-                                            updateNested(["mission", "pillars"], next);
-                                        }}
-                                        className="dash-input font-bold"
-                                    />
-                                    <textarea
-                                        rows={3}
-                                        value={pillar.description}
-                                        onChange={(e) => {
-                                            const next = [...locales.mission.pillars];
-                                            next[idx] = { ...pillar, description: e.target.value };
-                                            updateNested(["mission", "pillars"], next);
-                                        }}
-                                        className="dash-textarea"
-                                    />
-                                </div>
-                            ))}
+                            {locales.mission.pillars.map((pillar, idx) => {
+                                const patchPillar = (patch: Partial<typeof pillar>) => {
+                                    const next = [...locales.mission.pillars];
+                                    next[idx] = { ...pillar, ...patch };
+                                    updateNested(["mission", "pillars"], next);
+                                };
+                                return (
+                                    <div key={idx} className="bg-[#1a1a1d] border border-[#2e2e32] p-4 flex flex-col gap-2">
+                                        <span className="text-xs font-mono font-bold text-[#c5050c]">Pillar #{pillar.number}</span>
+                                        <input type="text" value={pillar.label} onChange={(e) => patchPillar({ label: e.target.value })} className="dash-input font-bold" />
+                                        <textarea rows={3} value={pillar.description} onChange={(e) => patchPillar({ description: e.target.value })} className="dash-textarea" />
+                                    </div>
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
             )}
 
             {(activeSection === "branding" || activeSection === "sections" || activeSection === "footer") &&
-                renderFieldGrid(SECTION_FIELDS[activeSection])}
+                renderFieldGrid(FIELD_GROUPS[activeSection])}
         </div>
     );
 }

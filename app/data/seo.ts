@@ -11,14 +11,16 @@ import { format24HourTime } from "@/app/util/time";
 
 const BASE_URL = "https://msoevex.com";
 
-const STEM_CENTER_ADDRESS = {
-    "@type": "PostalAddress",
-    streetAddress: "1440 N Market St",
+const msoeAddress = (streetAddress: string) => ({
+    "@type": "PostalAddress" as const,
+    streetAddress,
     addressLocality: "Milwaukee",
     addressRegion: "WI",
     postalCode: "53202",
     addressCountry: "US",
-} as const;
+});
+
+const STEM_CENTER_ADDRESS = msoeAddress("1440 N Market St");
 
 export const siteConfig = {
     name: "Raider Robotics",
@@ -28,46 +30,24 @@ export const siteConfig = {
     url: BASE_URL,
     ogImage: "/branding/og-image.png",
     keywords: [
-        "Raider Robotics",
-        "MSOE Robotics",
-        "MSOE VEX U",
-        "Milwaukee School of Engineering",
-        "VEX U",
-        "VEX Robotics",
-        "STEM Center MSOE",
-        "Collegiate Robotics",
-        "Engineering Team",
-        "Autonomous Robotics",
+        "Raider Robotics", "MSOE Robotics", "MSOE VEX U", "Milwaukee School of Engineering",
+        "VEX U", "VEX Robotics", "STEM Center MSOE", "Collegiate Robotics",
+        "Engineering Team", "Autonomous Robotics",
     ],
     creator: "Raider Robotics",
     institution: {
         name: "Milwaukee School of Engineering",
         url: "https://www.msoe.edu",
-        address: {
-            streetAddress: "1025 N Broadway",
-            addressLocality: "Milwaukee",
-            addressRegion: "WI",
-            postalCode: "53202",
-            addressCountry: "US",
-        },
+        address: msoeAddress("1025 N Broadway"),
     },
     sections: [
-        {
-            name: "Projects & Robot Builds",
-            description: locales.projects.pageDescription,
-            url: `${BASE_URL}/projects`,
-        },
+        { name: "Projects & Robot Builds", description: locales.projects.pageDescription, url: `${BASE_URL}/projects` },
         {
             name: "Events & Calendar",
-            description:
-                "Weekly recurring team meetings, build sessions, and upcoming collegiate VEX U tournament milestones.",
+            description: "Weekly recurring team meetings, build sessions, and upcoming collegiate VEX U tournament milestones.",
             url: `${BASE_URL}/events`,
         },
-        {
-            name: "Team Roster & Members",
-            description: locales.members.pageDescription,
-            url: `${BASE_URL}/members`,
-        },
+        { name: "Team Roster & Members", description: locales.members.pageDescription, url: `${BASE_URL}/members` },
     ],
 };
 
@@ -141,10 +121,7 @@ export function getOrganizationSchema() {
                     "@type": "CollegeOrUniversity",
                     name: siteConfig.institution.name,
                     url: siteConfig.institution.url,
-                    address: {
-                        "@type": "PostalAddress",
-                        ...siteConfig.institution.address,
-                    },
+                    address: siteConfig.institution.address,
                 },
             },
             {
@@ -172,15 +149,18 @@ function buildPlace(location?: string) {
         : { "@type": "Place", name };
 }
 
+function parseTimeRange(time: string, fallback: string | null = null) {
+    const [startRaw = "", endRaw = ""] = time.split(/\s*-\s*/);
+    const startTime = format24HourTime(startRaw) ?? fallback;
+    return { startTime, endTime: format24HourTime(endRaw) ?? startTime };
+}
+
 export function getEventsSchema(
     events: RecurringEvent[] = recurringEvents,
     custom: CustomEvent[] = events === recurringEvents ? customEvents : []
 ) {
     const recurringNodes = events.map((event) => {
-        const [startRaw = "", endRaw = ""] = event.time.split(/\s*-\s*/);
-        const startTime = format24HourTime(startRaw) ?? "18:00";
-        const endTime = format24HourTime(endRaw) ?? startTime;
-
+        const { startTime, endTime } = parseTimeRange(event.time, "18:00");
         return {
             "@type": "EventSeries",
             name: event.title,
@@ -201,25 +181,18 @@ export function getEventsSchema(
         const parsedMs = Date.parse(event.date);
         if (!Number.isFinite(parsedMs)) return [];
         const local = new Date(parsedMs);
-        const dateIso = [
-            local.getFullYear(),
-            String(local.getMonth() + 1).padStart(2, "0"),
-            String(local.getDate()).padStart(2, "0"),
-        ].join("-");
-        const [startRaw = "", endRaw = ""] = event.time.split(/\s*-\s*/);
-        const startTime = format24HourTime(startRaw);
-        const endTime = format24HourTime(endRaw) ?? startTime;
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const dateIso = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`;
+        const { startTime, endTime } = parseTimeRange(event.time);
 
-        return [
-            {
-                "@type": "Event",
-                name: event.title,
-                description: event.description,
-                startDate: startTime ? `${dateIso}T${startTime}:00` : dateIso,
-                ...(endTime ? { endDate: `${dateIso}T${endTime}:00` } : {}),
-                location: buildPlace(event.location),
-            },
-        ];
+        return [{
+            "@type": "Event",
+            name: event.title,
+            description: event.description,
+            startDate: startTime ? `${dateIso}T${startTime}:00` : dateIso,
+            ...(endTime ? { endDate: `${dateIso}T${endTime}:00` } : {}),
+            location: buildPlace(event.location),
+        }];
     });
 
     return {

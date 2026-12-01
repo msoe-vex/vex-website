@@ -74,6 +74,24 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
         setSelectedIdx(Math.max(0, safeIdx - 1));
     };
 
+    const renderTextField = (
+        field: "name" | "role" | "major" | "linkedin" | "github",
+        label: string,
+        type: "text" | "url" = "text",
+        placeholder?: string
+    ) => (
+        <div className="col-span-2 sm:col-span-1">
+            <label className="dash-label">{label}</label>
+            <input
+                type={type}
+                value={currentMember?.[field] || ""}
+                onChange={(e) => handleUpdateField(field, e.target.value)}
+                placeholder={placeholder}
+                className="dash-input"
+            />
+        </div>
+    );
+
     return (
         <CatalogEditorShell
             listTitle={`Team Directory (${members.length})`}
@@ -131,15 +149,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
             editorBody={
                 currentMember && (
                     <div className="grid grid-cols-2 gap-4">
-                        <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">Full Name</label>
-                            <input
-                                type="text"
-                                value={currentMember.name}
-                                onChange={(e) => handleUpdateField("name", e.target.value)}
-                                className="dash-input"
-                            />
-                        </div>
+                        {renderTextField("name", "Full Name")}
 
                         <div className="col-span-2 sm:col-span-1">
                             <label className="dash-label">ID Slug</label>
@@ -152,15 +162,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                             {idError && <p className="text-[10px] text-red-400 mt-1">{idError}</p>}
                         </div>
 
-                        <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">Team Role / Title</label>
-                            <input
-                                type="text"
-                                value={currentMember.role}
-                                onChange={(e) => handleUpdateField("role", e.target.value)}
-                                className="dash-input"
-                            />
-                        </div>
+                        {renderTextField("role", "Team Role / Title")}
 
                         <div className="col-span-2 sm:col-span-1">
                             <label className="dash-label">Status</label>
@@ -202,16 +204,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                             </div>
                         </div>
 
-                        <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">Major</label>
-                            <input
-                                type="text"
-                                value={currentMember.major || ""}
-                                onChange={(e) => handleUpdateField("major", e.target.value)}
-                                placeholder="e.g. Mechanical Engineering"
-                                className="dash-input"
-                            />
-                        </div>
+                        {renderTextField("major", "Major", "text", "e.g. Mechanical Engineering")}
 
                         <div className="col-span-2 sm:col-span-1">
                             <label className="dash-label">Graduation Year</label>
@@ -237,27 +230,8 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                             />
                         </div>
 
-                        <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">LinkedIn URL</label>
-                            <input
-                                type="url"
-                                value={currentMember.linkedin || ""}
-                                onChange={(e) => handleUpdateField("linkedin", e.target.value)}
-                                placeholder="https://linkedin.com/in/..."
-                                className="dash-input"
-                            />
-                        </div>
-
-                        <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">GitHub URL</label>
-                            <input
-                                type="url"
-                                value={currentMember.github || ""}
-                                onChange={(e) => handleUpdateField("github", e.target.value)}
-                                placeholder="https://github.com/..."
-                                className="dash-input"
-                            />
-                        </div>
+                        {renderTextField("linkedin", "LinkedIn URL", "url", "https://linkedin.com/in/...")}
+                        {renderTextField("github", "GitHub URL", "url", "https://github.com/...")}
 
                         <div className="col-span-2">
                             <ImageUploader

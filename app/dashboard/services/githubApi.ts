@@ -24,7 +24,8 @@ async function ghFetch<T>(
     token: string,
     repoPath: string,
     errorPrefix: string,
-    init: RequestInit = {}
+    init: RequestInit = {},
+    allowNotFound = false
 ): Promise<T> {
     const res = await fetch(`https://api.github.com/repos/${TARGET_REPO}/${repoPath}`, {
         ...init,
@@ -35,6 +36,7 @@ async function ghFetch<T>(
             ...init.headers,
         },
     });
+    if (allowNotFound && res.status === 404) return undefined as T;
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(`${errorPrefix}: ${err.message || res.status}`);
@@ -70,20 +72,13 @@ export async function createBranch(token: string, newBranchName: string, baseBra
 }
 
 export async function deleteBranch(token: string, branchName: string): Promise<void> {
-    const res = await fetch(
-        `https://api.github.com/repos/${TARGET_REPO}/git/refs/heads/${encodeRepoPath(branchName)}`,
-        {
-            method: "DELETE",
-            headers: {
-                Authorization: `Bearer ${token}`,
-                Accept: "application/vnd.github.v3+json",
-            },
-        }
+    await ghFetch(
+        token,
+        `git/refs/heads/${encodeRepoPath(branchName)}`,
+        `Failed to delete branch '${branchName}'`,
+        { method: "DELETE" },
+        true
     );
-    if (!res.ok && res.status !== 404) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(`Failed to delete branch '${branchName}': ${err.message || res.status}`);
-    }
 }
 
 export async function commitFile(

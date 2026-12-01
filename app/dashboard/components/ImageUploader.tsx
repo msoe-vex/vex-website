@@ -110,22 +110,19 @@ export default function ImageUploader({
                 </div>
 
                 <div
-                    onDragOver={(e) => {
-                        e.preventDefault();
-                        setIsDragging(true);
-                    }}
+                    onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
                     onDragLeave={() => setIsDragging(false)}
                     onDrop={(e) => {
                         e.preventDefault();
                         setIsDragging(false);
                         if (e.dataTransfer.files?.[0]) handleFile(e.dataTransfer.files[0]);
                     }}
+                    onClick={() => fileInputRef.current?.click()}
                     className={`flex-1 border-2 border-dashed p-3 text-center transition-colors cursor-pointer flex flex-col items-center justify-center gap-1 ${
                         isDragging
                             ? "border-[#c5050c] bg-[#c5050c]/10"
                             : "border-[#333333] hover:border-gray-500 bg-[#19191c]"
                     }`}
-                    onClick={() => fileInputRef.current?.click()}
                 >
                     <input
                         ref={fileInputRef}

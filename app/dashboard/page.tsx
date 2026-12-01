@@ -60,15 +60,9 @@ const INITIAL_SITE_DATA: SiteData = {
     features: initialFeatures,
 };
 
-const UNAUTH_STATE: AuthStatus = {
-    isAuthenticated: false,
-    isAuthorized: false,
-    user: null,
-    orgName: TARGET_ORG,
-    loading: false,
-};
-
+const UNAUTH_STATE: AuthStatus = { isAuthenticated: false, isAuthorized: false, user: null, orgName: TARGET_ORG, loading: false };
 const toJson = (value: unknown) => `${JSON.stringify(value, null, 4)}\n`;
+const featurePathOf = (filename: string) => `public${getAssetWebPath("assets/features", filename)}`;
 
 const DATA_FILE_CONFIGS: {
     filePath: string;
@@ -82,18 +76,14 @@ const DATA_FILE_CONFIGS: {
         describe: (d) => `Updated team roster (${d.members.length} members)`,
         serialize: (d) =>
             toJson(
-                d.members.map((m) => ({
-                    id: m.id,
-                    name: m.name,
-                    role: m.role,
-                    subsystems: m.subsystems,
-                    status: m.status,
-                    ...(m.gradYear !== undefined && !Number.isNaN(m.gradYear) ? { gradYear: m.gradYear } : {}),
-                    ...(m.major ? { major: m.major } : {}),
-                    ...(m.image ? { image: m.image } : {}),
-                    ...(m.github ? { github: m.github } : {}),
-                    ...(m.linkedin ? { linkedin: m.linkedin } : {}),
-                    ...(m.contributions ? { contributions: m.contributions } : {}),
+                d.members.map(({ id, name, role, subsystems, status, gradYear, major, image, github, linkedin, contributions }) => ({
+                    id, name, role, subsystems, status,
+                    ...(gradYear !== undefined && !Number.isNaN(gradYear) ? { gradYear } : {}),
+                    ...(major ? { major } : {}),
+                    ...(image ? { image } : {}),
+                    ...(github ? { github } : {}),
+                    ...(linkedin ? { linkedin } : {}),
+                    ...(contributions ? { contributions } : {}),
                 }))
             ),
     },
@@ -103,16 +93,12 @@ const DATA_FILE_CONFIGS: {
         describe: (d) => `Updated robot catalog (${d.projects.length} projects)`,
         serialize: (d) =>
             toJson(
-                d.projects.map((p) => ({
-                    id: p.id,
-                    title: p.title,
-                    season: p.season,
-                    orderIndex: p.orderIndex,
-                    description: p.description,
-                    ...(p.image ? { image: p.image } : {}),
-                    ...(p.githubUrl ? { githubUrl: p.githubUrl } : {}),
-                    ...(p.awards && p.awards.length > 0 ? { awards: p.awards } : {}),
-                    ...(p.highlights && p.highlights.length > 0 ? { highlights: p.highlights } : {}),
+                d.projects.map(({ id, title, season, orderIndex, description, image, githubUrl, awards, highlights }) => ({
+                    id, title, season, orderIndex, description,
+                    ...(image ? { image } : {}),
+                    ...(githubUrl ? { githubUrl } : {}),
+                    ...(awards?.length ? { awards } : {}),
+                    ...(highlights?.length ? { highlights } : {}),
                 }))
             ),
     },
@@ -152,37 +138,32 @@ const DATA_FILE_CONFIGS: {
 
 export default function DashboardPage() {
     const isClient = useIsClient();
-
     const [auth, setAuth] = useState<AuthStatus>({ ...UNAUTH_STATE, loading: true });
     const [token, setToken] = useState<string>("");
     const [activeTab, setActiveTab] = useState<DashboardTab>("members");
-
     const [data, setData] = useState<SiteData>(() => structuredClone(INITIAL_SITE_DATA));
     const [baseline, setBaseline] = useState<SiteData>(() => structuredClone(INITIAL_SITE_DATA));
-
     const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
     const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
-
     const [isReviewOpen, setIsReviewOpen] = useState(false);
     const [discardCounter, setDiscardCounter] = useState(0);
     const authCheckInitiated = useRef(false);
 
+    const applyAuthToken = useCallback(async (candidate: string, persist: boolean) => {
+        const res = await verifyGitHubAuth(candidate);
+        if (res.isAuthenticated && res.isAuthorized) {
+            if (persist) saveStoredToken(candidate);
+            setToken(candidate);
+        } else if (!res.isAuthenticated && !persist) {
+            clearStoredToken();
+        }
+        setAuth({ ...res, loading: false });
+        return res;
+    }, []);
+
     useEffect(() => {
         if (authCheckInitiated.current) return;
         authCheckInitiated.current = true;
-
-        const verifyStoredToken = async (): Promise<boolean> => {
-            const stored = getStoredToken();
-            if (!stored) return false;
-            const res = await verifyGitHubAuth(stored);
-            if (!res.isAuthenticated) {
-                clearStoredToken();
-                return false;
-            }
-            setToken(stored);
-            setAuth({ ...res, loading: false });
-            return true;
-        };
 
         const checkAuth = async () => {
             const urlParams = new URLSearchParams(window.location.search);
@@ -200,39 +181,26 @@ export default function DashboardPage() {
                 }
 
                 try {
-                    const receivedToken = await exchangeOAuthCode(code);
-                    const res = await verifyGitHubAuth(receivedToken);
-                    if (res.isAuthenticated && res.isAuthorized) {
-                        saveStoredToken(receivedToken);
-                        setToken(receivedToken);
-                    }
-                    setAuth({ ...res, loading: false });
+                    await applyAuthToken(await exchangeOAuthCode(code), true);
                 } catch (err: unknown) {
-                    if (await verifyStoredToken().catch(() => false)) return;
-                    setAuth({
-                        ...UNAUTH_STATE,
-                        error: err instanceof Error ? err.message : "GitHub OAuth failed",
-                    });
+                    const stored = getStoredToken();
+                    if (stored && (await applyAuthToken(stored, false).catch(() => null))?.isAuthenticated) return;
+                    setAuth({ ...UNAUTH_STATE, error: err instanceof Error ? err.message : "GitHub OAuth failed" });
                 }
                 return;
             }
 
-            if (!(await verifyStoredToken())) {
-                setAuth((prev) => ({ ...prev, loading: false }));
-            }
+            const stored = getStoredToken();
+            if (stored) await applyAuthToken(stored, false);
+            else setAuth((prev) => ({ ...prev, loading: false }));
         };
 
         checkAuth();
-    }, []);
+    }, [applyAuthToken]);
 
     const handleLogin = async (newToken: string) => {
         setAuth((prev) => ({ ...prev, loading: true, error: undefined }));
-        const res = await verifyGitHubAuth(newToken);
-        if (res.isAuthenticated && res.isAuthorized) {
-            saveStoredToken(newToken);
-            setToken(newToken);
-        }
-        setAuth({ ...res, loading: false });
+        await applyAuthToken(newToken, true);
     };
 
     const handleSignOut = () => {
@@ -246,73 +214,54 @@ export default function DashboardPage() {
         setPendingUploads((prev) => [...prev.filter((u) => u.targetPath !== upload.targetPath), upload]);
     }, []);
 
-    const dirtyConfigs = useMemo(
-        () => DATA_FILE_CONFIGS.filter((cfg) => cfg.isDirty(data, baseline)),
-        [data, baseline]
+    const dirtyConfigs = useMemo(() => DATA_FILE_CONFIGS.filter((cfg) => cfg.isDirty(data, baseline)), [data, baseline]);
+
+    const pendingChanges = useMemo<PendingFileChange[]>(
+        () =>
+            isReviewOpen
+                ? dirtyConfigs.map((cfg) => ({
+                      filePath: cfg.filePath,
+                      description: cfg.describe(data),
+                      generatedContent: cfg.serialize(data),
+                  }))
+                : [],
+        [isReviewOpen, dirtyConfigs, data]
     );
 
-    const pendingChanges = useMemo<PendingFileChange[]>(() => {
-        if (!isReviewOpen) return [];
-        return dirtyConfigs.map((cfg) => ({
-            filePath: cfg.filePath,
-            description: cfg.describe(data),
-            generatedContent: cfg.serialize(data),
-        }));
-    }, [isReviewOpen, dirtyConfigs, data]);
-
-    const activeUploads = useMemo(() => {
-        return pendingUploads.filter((u) => {
-            const webPath = u.targetPath.replace(/^public/, "");
-            return (
-                data.members.some((m) => m.image === webPath) ||
-                data.projects.some((p) => p.image === webPath) ||
-                data.donors.some(
-                    (d) =>
-                        d.img === webPath ||
-                        getAssetWebPath("assets/donors", d.img) === webPath ||
-                        d.img === webPath.replace(/^\/assets\/donors\//, "")
-                ) ||
-                data.features.some((f) => {
-                    const featureWebPath = getAssetWebPath("assets/features", f);
-                    return u.targetPath === `public${featureWebPath}` || webPath === featureWebPath;
-                })
-            );
-        });
-    }, [pendingUploads, data]);
+    const activeUploads = useMemo(
+        () =>
+            pendingUploads.filter((u) => {
+                const webPath = u.targetPath.replace(/^public/, "");
+                return (
+                    data.members.some((m) => m.image === webPath) ||
+                    data.projects.some((p) => p.image === webPath) ||
+                    data.donors.some(
+                        (d) =>
+                            d.img === webPath ||
+                            getAssetWebPath("assets/donors", d.img) === webPath ||
+                            d.img === webPath.replace(/^\/assets\/donors\//, "")
+                    ) ||
+                    data.features.some((f) => featurePathOf(f) === u.targetPath)
+                );
+            }),
+        [pendingUploads, data]
+    );
 
     const totalModifiedCount = dirtyConfigs.length + activeUploads.length + pendingDeletes.length;
 
     useEffect(() => {
         if (totalModifiedCount <= 0) return;
-        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-            e.preventDefault();
-            e.returnValue = "";
-        };
-        window.addEventListener("beforeunload", handleBeforeUnload);
-        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+        const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+        window.addEventListener("beforeunload", onBeforeUnload);
+        return () => window.removeEventListener("beforeunload", onBeforeUnload);
     }, [totalModifiedCount]);
-
-    const handlePrSuccess = () => {
-        setBaseline(structuredClone(data));
-        setPendingUploads([]);
-        setPendingDeletes([]);
-    };
-
-    const handleDiscard = () => {
-        setData(structuredClone(baseline));
-        setPendingUploads([]);
-        setPendingDeletes([]);
-        setDiscardCounter((prev) => prev + 1);
-    };
 
     if (!isClient || auth.loading) {
         return (
             <main className="min-h-screen bg-[#0d0d0d] flex items-center justify-center text-white">
                 <div className="flex flex-col items-center gap-3">
                     <span className="animate-spin inline-block w-8 h-8 border-4 border-[#c5050c] border-t-transparent rounded-full" />
-                    <span className="text-xs uppercase font-bold tracking-widest text-gray-400">
-                        Checking Organization Access...
-                    </span>
+                    <span className="text-xs uppercase font-bold tracking-widest text-gray-400">Checking Organization Access...</span>
                 </div>
             </main>
         );
@@ -332,6 +281,12 @@ export default function DashboardPage() {
         { id: "locales", label: "Site Copy (Locales)" },
     ];
 
+    const addOrRestoreFeature = (filename: string, upload?: PendingUpload) => {
+        setData((prev) => (prev.features.includes(filename) ? prev : { ...prev, features: [...prev.features, filename] }));
+        setPendingDeletes((prev) => prev.filter((p) => p !== featurePathOf(filename)));
+        recordUpload(upload);
+    };
+
     return (
         <main className="min-h-screen bg-[#0d0d0d] text-white flex flex-col">
             <DashboardHeader
@@ -339,7 +294,12 @@ export default function DashboardPage() {
                 onSignOut={handleSignOut}
                 modifiedCount={totalModifiedCount}
                 onOpenReview={() => setIsReviewOpen(true)}
-                onDiscard={handleDiscard}
+                onDiscard={() => {
+                    setData(structuredClone(baseline));
+                    setPendingUploads([]);
+                    setPendingDeletes([]);
+                    setDiscardCounter((prev) => prev + 1);
+                }}
             />
 
             <div className="bg-[#111113] border-b border-[#2b2b2b] px-4 sm:px-6">
@@ -349,17 +309,11 @@ export default function DashboardPage() {
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
                             className={`px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer border-b-2 ${
-                                activeTab === tab.id
-                                    ? "border-[#c5050c] text-white bg-[#1a1a1d]"
-                                    : "border-transparent text-gray-400 hover:text-white hover:bg-[#161618]"
+                                activeTab === tab.id ? "border-[#c5050c] text-white bg-[#1a1a1d]" : "border-transparent text-gray-400 hover:text-white hover:bg-[#161618]"
                             }`}
                         >
                             <span>{tab.label}</span>
-                            {tab.count !== undefined && (
-                                <span className="text-[10px] bg-[#26262a] text-gray-400 px-1.5 py-0.2 rounded-full font-mono">
-                                    {tab.count}
-                                </span>
-                            )}
+                            {tab.count !== undefined && <span className="text-[10px] bg-[#26262a] text-gray-400 px-1.5 py-0.2 rounded-full font-mono">{tab.count}</span>}
                         </button>
                     ))}
                 </div>
@@ -367,99 +321,40 @@ export default function DashboardPage() {
 
             <div key={`dashboard-content-${discardCounter}`} className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6">
                 {activeTab === "members" && (
-                    <MembersEditor
-                        members={data.members}
-                        pendingUploads={pendingUploads}
-                        onChange={(members, upload) => {
-                            setData((prev) => ({ ...prev, members }));
-                            recordUpload(upload);
-                        }}
-                    />
+                    <MembersEditor members={data.members} pendingUploads={pendingUploads} onChange={(members, u) => { setData((p) => ({ ...p, members })); recordUpload(u); }} />
                 )}
-
                 {activeTab === "projects" && (
-                    <ProjectsEditor
-                        projects={data.projects}
-                        pendingUploads={pendingUploads}
-                        onChange={(projects, upload) => {
-                            setData((prev) => ({ ...prev, projects }));
-                            recordUpload(upload);
-                        }}
-                    />
+                    <ProjectsEditor projects={data.projects} pendingUploads={pendingUploads} onChange={(projects, u) => { setData((p) => ({ ...p, projects })); recordUpload(u); }} />
                 )}
-
                 {activeTab === "features" && (
                     <FeaturesEditor
                         features={data.features}
                         pendingUploads={pendingUploads}
                         pendingDeletes={pendingDeletes}
-                        onAddImage={(filename, upload) => {
-                            setData((prev) =>
-                                prev.features.includes(filename)
-                                    ? prev
-                                    : { ...prev, features: [...prev.features, filename] }
-                            );
-                            const featurePath = `public${getAssetWebPath("assets/features", filename)}`;
-                            setPendingDeletes((prev) => prev.filter((p) => p !== featurePath));
-                            recordUpload(upload);
-                        }}
+                        onAddImage={addOrRestoreFeature}
+                        onRestoreImage={addOrRestoreFeature}
                         onRemoveImage={(filename) => {
-                            setData((prev) => ({
-                                ...prev,
-                                features: prev.features.filter((f) => f !== filename),
-                            }));
-                            const deletePath = `public${getAssetWebPath("assets/features", filename)}`;
+                            setData((prev) => ({ ...prev, features: prev.features.filter((f) => f !== filename) }));
+                            const deletePath = featurePathOf(filename);
                             if (baseline.features.includes(filename)) {
                                 setPendingDeletes((prev) => (prev.includes(deletePath) ? prev : [...prev, deletePath]));
                             } else {
                                 setPendingUploads((prev) => prev.filter((u) => u.targetPath !== deletePath));
                             }
                         }}
-                        onRestoreImage={(filename) => {
-                            setData((prev) =>
-                                prev.features.includes(filename)
-                                    ? prev
-                                    : { ...prev, features: [...prev.features, filename] }
-                            );
-                            const deletePath = `public${getAssetWebPath("assets/features", filename)}`;
-                            setPendingDeletes((prev) => prev.filter((p) => p !== deletePath));
-                        }}
                     />
                 )}
-
                 {activeTab === "events" && (
-                    <EventsEditor
-                        recurringEvents={data.recurringEvents}
-                        customEvents={data.customEvents}
-                        onChange={(recurringEvents, customEvents) =>
-                            setData((prev) => ({ ...prev, recurringEvents, customEvents }))
-                        }
-                    />
+                    <EventsEditor recurringEvents={data.recurringEvents} customEvents={data.customEvents} onChange={(recurringEvents, customEvents) => setData((p) => ({ ...p, recurringEvents, customEvents }))} />
                 )}
-
                 {activeTab === "announcements" && (
-                    <AnnouncementsEditor
-                        showBanner={data.showBanner}
-                        onChange={(showBanner) => setData((prev) => ({ ...prev, showBanner }))}
-                    />
+                    <AnnouncementsEditor showBanner={data.showBanner} onChange={(showBanner) => setData((p) => ({ ...p, showBanner }))} />
                 )}
-
                 {activeTab === "donors" && (
-                    <DonorsEditor
-                        donors={data.donors}
-                        pendingUploads={pendingUploads}
-                        onChange={(donors, upload) => {
-                            setData((prev) => ({ ...prev, donors }));
-                            recordUpload(upload);
-                        }}
-                    />
+                    <DonorsEditor donors={data.donors} pendingUploads={pendingUploads} onChange={(donors, u) => { setData((p) => ({ ...p, donors })); recordUpload(u); }} />
                 )}
-
                 {activeTab === "locales" && (
-                    <LocalesEditor
-                        locales={data.locales}
-                        onChange={(locales) => setData((prev) => ({ ...prev, locales }))}
-                    />
+                    <LocalesEditor locales={data.locales} onChange={(locales) => setData((p) => ({ ...p, locales }))} />
                 )}
             </div>
 
@@ -470,7 +365,11 @@ export default function DashboardPage() {
                     pendingChanges={pendingChanges}
                     pendingUploads={activeUploads}
                     pendingDeletes={pendingDeletes}
-                    onPrCreatedSuccess={handlePrSuccess}
+                    onPrCreatedSuccess={() => {
+                        setBaseline(structuredClone(data));
+                        setPendingUploads([]);
+                        setPendingDeletes([]);
+                    }}
                 />
             )}
         </main>
