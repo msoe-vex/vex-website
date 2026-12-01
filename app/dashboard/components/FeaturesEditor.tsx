@@ -3,7 +3,7 @@
 import { useState, useRef } from "react";
 import Image from "next/image";
 import { getUploadPreview, validateAndCompressUpload, type PendingUpload } from "./ImageUploader";
-import { getAssetWebPath } from "@/app/util/assetPolicy";
+import { getAssetWebPath, isLocalAssetUrl } from "@/app/util/assetPolicy";
 
 interface FeaturesEditorProps {
     features: string[];
@@ -185,7 +185,7 @@ export default function FeaturesEditor({
                                         fill
                                         sizes="(max-width: 768px) 50vw, 25vw"
                                         className="object-cover"
-                                        unoptimized={previewSrc.startsWith("data:")}
+                                        unoptimized={isLocalAssetUrl(previewSrc)}
                                     />
 
                                     {/* Badges */}
@@ -227,7 +227,7 @@ export default function FeaturesEditor({
                                     fill
                                     sizes="350px"
                                     className="object-contain"
-                                    unoptimized={getPreviewUrl(activeSelectedFeature).startsWith("data:")}
+                                    unoptimized={isLocalAssetUrl(getPreviewUrl(activeSelectedFeature))}
                                 />
                             </div>
 

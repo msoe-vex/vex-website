@@ -21,6 +21,9 @@ const baloo = Baloo_Tamma_2({
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
+  alternates: {
+    canonical: "/",
+  },
   title: {
     default: "Raider Robotics | MSOE VEX U",
     template: "%s | Raider Robotics"

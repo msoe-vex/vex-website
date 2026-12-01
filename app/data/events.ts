@@ -1,4 +1,3 @@
-import { sortCustomEvents, sortRecurringEvents } from "@/app/util/dataHelpers";
 import eventsData from "./events.json";
 
 export interface BaseEvent {
@@ -26,10 +25,29 @@ export const DEFAULT_LOCATION = "We Energies STEM Center at MSOE";
 export const recurringEvents: RecurringEvent[] = eventsData.recurringEvents as RecurringEvent[];
 export const customEvents: CustomEvent[] = eventsData.customEvents as CustomEvent[];
 
+const DAY_ORDER: Record<RecurringEvent["dayOfWeek"], number> = {
+    Monday: 0,
+    Tuesday: 1,
+    Wednesday: 2,
+    Thursday: 3,
+    Friday: 4,
+    Saturday: 5,
+    Sunday: 6,
+};
+
 export function getSortedCustomEvents(list: CustomEvent[] = customEvents): CustomEvent[] {
-    return sortCustomEvents(list);
+    return [...list].sort((a, b) => {
+        const timeA = Date.parse(a.date);
+        const timeB = Date.parse(b.date);
+        const validA = Number.isFinite(timeA);
+        const validB = Number.isFinite(timeB);
+        if (!validA && !validB) return 0;
+        if (!validA) return 1;
+        if (!validB) return -1;
+        return timeA - timeB;
+    });
 }
 
 export function getSortedRecurringEvents(list: RecurringEvent[] = recurringEvents): RecurringEvent[] {
-    return sortRecurringEvents(list);
+    return [...list].sort((a, b) => (DAY_ORDER[a.dayOfWeek] ?? 7) - (DAY_ORDER[b.dayOfWeek] ?? 7));
 }

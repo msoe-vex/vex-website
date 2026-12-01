@@ -1,16 +1,32 @@
-import { recurringEvents, DEFAULT_LOCATION } from "./events";
+import type { Metadata } from "next";
+import {
+    recurringEvents,
+    customEvents,
+    DEFAULT_LOCATION,
+    type RecurringEvent,
+    type CustomEvent,
+} from "./events";
 import locales from "./locales";
-import { format24HourTime } from "@/app/util/dataHelpers";
+import { format24HourTime } from "@/app/util/time";
 
-/**
- * Centralized SEO configurations, structured JSON-LD schemas, and crawl metadata.
- */
+const BASE_URL = "https://msoevex.com";
+
+const STEM_CENTER_ADDRESS = {
+    "@type": "PostalAddress",
+    streetAddress: "1440 N Market St",
+    addressLocality: "Milwaukee",
+    addressRegion: "WI",
+    postalCode: "53202",
+    addressCountry: "US",
+} as const;
+
 export const siteConfig = {
     name: "Raider Robotics",
     shortName: "Raider Robotics VEX U",
-    description: "Milwaukee School of Engineering's Collegiate VEX U Robotics Team. Designing, building, and programming autonomous and driver-controlled robots for the global stage.",
-    url: "https://www.msoevex.com", // Official team domain
-    ogImage: "/branding/RR_Logo.png",
+    description:
+        "Milwaukee School of Engineering's Collegiate VEX U Robotics Team. Designing, building, and programming autonomous and driver-controlled robots for the global stage.",
+    url: BASE_URL,
+    ogImage: "/branding/og-image.png",
     keywords: [
         "Raider Robotics",
         "MSOE Robotics",
@@ -21,7 +37,7 @@ export const siteConfig = {
         "STEM Center MSOE",
         "Collegiate Robotics",
         "Engineering Team",
-        "Autonomous Robotics"
+        "Autonomous Robotics",
     ],
     creator: "Raider Robotics",
     institution: {
@@ -32,32 +48,61 @@ export const siteConfig = {
             addressLocality: "Milwaukee",
             addressRegion: "WI",
             postalCode: "53202",
-            addressCountry: "US"
-        }
+            addressCountry: "US",
+        },
     },
     sections: [
         {
             name: "Projects & Robot Builds",
             description: locales.projects.pageDescription,
-            url: "https://www.msoevex.com/projects"
+            url: `${BASE_URL}/projects`,
         },
         {
             name: "Events & Calendar",
-            description: "Weekly recurring team meetings, build sessions, and upcoming collegiate VEX U tournament milestones.",
-            url: "https://www.msoevex.com/events"
+            description:
+                "Weekly recurring team meetings, build sessions, and upcoming collegiate VEX U tournament milestones.",
+            url: `${BASE_URL}/events`,
         },
         {
             name: "Team Roster & Members",
             description: locales.members.pageDescription,
-            url: "https://www.msoevex.com/members"
-        }
-    ]
+            url: `${BASE_URL}/members`,
+        },
+    ],
 };
 
-/**
- * Generates JSON-LD schema combining WebSite, Organization, and SiteNavigationElement
- * for Google Search SERP sitelinks (Title -> Description -> Projects, Events, Members).
- */
+export function buildPageMetadata({
+    title,
+    description,
+    path,
+    noIndex = false,
+}: {
+    title?: string;
+    description: string;
+    path: string;
+    noIndex?: boolean;
+}): Metadata {
+    const fullTitle = title ? `${title} | ${siteConfig.name}` : `${siteConfig.name} | MSOE VEX U`;
+    return {
+        ...(title ? { title } : {}),
+        description,
+        alternates: { canonical: path },
+        openGraph: {
+            title: fullTitle,
+            description,
+            url: path,
+            images: [{ url: siteConfig.ogImage, width: 1200, height: 630, alt: fullTitle }],
+        },
+        twitter: {
+            card: "summary_large_image",
+            title: fullTitle,
+            description,
+            images: [siteConfig.ogImage],
+        },
+        ...(noIndex ? { robots: { index: false, follow: false } } : {}),
+    };
+}
+
 export function getOrganizationSchema() {
     return {
         "@context": "https://schema.org",
@@ -69,16 +114,14 @@ export function getOrganizationSchema() {
                 name: siteConfig.name,
                 alternateName: [siteConfig.shortName, "MSOE VEX U Robotics"],
                 description: siteConfig.description,
-                publisher: {
-                    "@id": `${siteConfig.url}/#organization`
-                },
+                publisher: { "@id": `${siteConfig.url}/#organization` },
                 inLanguage: "en-US",
                 hasPart: siteConfig.sections.map((section) => ({
                     "@type": "WebPage",
                     name: section.name,
                     description: section.description,
-                    url: section.url
-                }))
+                    url: section.url,
+                })),
             },
             {
                 "@type": "EducationalOrganization",
@@ -89,23 +132,20 @@ export function getOrganizationSchema() {
                 logo: {
                     "@type": "ImageObject",
                     url: `${siteConfig.url}${siteConfig.ogImage}`,
-                    caption: `${siteConfig.name} - MSOE VEX U`
+                    caption: `${siteConfig.name} - MSOE VEX U`,
                 },
                 image: `${siteConfig.url}${siteConfig.ogImage}`,
                 description: siteConfig.description,
-                sameAs: [
-                    locales.contact.githubUrl,
-                    locales.contact.discordUrl
-                ],
+                sameAs: [locales.contact.githubUrl, locales.contact.discordUrl],
                 parentOrganization: {
                     "@type": "CollegeOrUniversity",
                     name: siteConfig.institution.name,
                     url: siteConfig.institution.url,
                     address: {
                         "@type": "PostalAddress",
-                        ...siteConfig.institution.address
-                    }
-                }
+                        ...siteConfig.institution.address,
+                    },
+                },
             },
             {
                 "@type": "ItemList",
@@ -118,53 +158,75 @@ export function getOrganizationSchema() {
                     position: idx + 1,
                     name: section.name,
                     description: section.description,
-                    url: section.url
-                }))
-            }
-        ]
+                    url: section.url,
+                })),
+            },
+        ],
     };
 }
 
-/**
- * Generates JSON-LD schema for weekly recurring team meetings and events
- */
-export function getEventsSchema(events = recurringEvents) {
+function buildPlace(location?: string) {
+    const name = location || DEFAULT_LOCATION;
+    return name === DEFAULT_LOCATION
+        ? { "@type": "Place", name, address: STEM_CENTER_ADDRESS }
+        : { "@type": "Place", name };
+}
+
+export function getEventsSchema(
+    events: RecurringEvent[] = recurringEvents,
+    custom: CustomEvent[] = events === recurringEvents ? customEvents : []
+) {
+    const recurringNodes = events.map((event) => {
+        const [startRaw = "", endRaw = ""] = event.time.split(/\s*-\s*/);
+        const startTime = format24HourTime(startRaw) ?? "18:00";
+        const endTime = format24HourTime(endRaw) ?? startTime;
+
+        return {
+            "@type": "EventSeries",
+            name: event.title,
+            description: event.description,
+            eventSchedule: {
+                "@type": "Schedule",
+                repeatFrequency: "P1W",
+                byDay: `https://schema.org/${event.dayOfWeek}`,
+                startTime,
+                endTime,
+                scheduleTimezone: "America/Chicago",
+            },
+            location: buildPlace(event.location),
+        };
+    });
+
+    const customNodes = custom.flatMap((event) => {
+        const parsedMs = Date.parse(event.date);
+        if (!Number.isFinite(parsedMs)) return [];
+        const local = new Date(parsedMs);
+        const dateIso = [
+            local.getFullYear(),
+            String(local.getMonth() + 1).padStart(2, "0"),
+            String(local.getDate()).padStart(2, "0"),
+        ].join("-");
+        const [startRaw = "", endRaw = ""] = event.time.split(/\s*-\s*/);
+        const startTime = format24HourTime(startRaw);
+        const endTime = format24HourTime(endRaw) ?? startTime;
+
+        return [
+            {
+                "@type": "Event",
+                name: event.title,
+                description: event.description,
+                startDate: startTime ? `${dateIso}T${startTime}:00` : dateIso,
+                ...(endTime ? { endDate: `${dateIso}T${endTime}:00` } : {}),
+                location: buildPlace(event.location),
+            },
+        ];
+    });
+
     return {
         "@context": "https://schema.org",
         "@type": "ItemList",
-        itemListElement: events.map((event, index) => {
-            const [startRaw = "", endRaw = ""] = event.time.split(/\s*-\s*/);
-            const startTime = format24HourTime(startRaw) ?? "18:00";
-            const endTime = format24HourTime(endRaw) ?? startTime;
-
-            return {
-                "@type": "Event",
-                position: index + 1,
-                name: event.title,
-                description: event.description,
-                eventSchedule: {
-                    "@type": "Schedule",
-                    repeatFrequency: "P1W",
-                    byDay: `https://schema.org/${event.dayOfWeek}`,
-                    startTime,
-                    endTime
-                },
-                location: {
-                    "@type": "Place",
-                    name: event.location || DEFAULT_LOCATION,
-                    address: {
-                        "@type": "PostalAddress",
-                        streetAddress: "1440 N Market St",
-                        addressLocality: "Milwaukee",
-                        addressRegion: "WI",
-                        postalCode: "53202",
-                        addressCountry: "US"
-                    }
-                }
-            };
-        })
+        itemListElement: [...recurringNodes, ...customNodes],
     };
 }
 
 export default siteConfig;
-

@@ -1,7 +1,13 @@
 import { DEFAULT_LOCATION, STEM_CENTER_URL } from "@/app/data/events";
 import locales from "@/app/data/locales";
-import { getEventsSchema } from "@/app/data/seo";
+import { buildPageMetadata, getEventsSchema } from "@/app/data/seo";
 import EventsTables from "./EventsTables";
+
+export const metadata = buildPageMetadata({
+    title: locales.events.pageTitle,
+    description: "Weekly recurring team meetings, build sessions, and upcoming collegiate VEX U tournament milestones.",
+    path: "/events",
+});
 
 export default function EventsPage() {
     return (

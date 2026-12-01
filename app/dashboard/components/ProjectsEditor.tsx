@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import type { Project } from "@/app/data/projects";
 import { ProjectCard } from "@/app/components/cards";
+import CatalogEditorShell from "./CatalogEditorShell";
 import ImageUploader, { getUploadPreview, PendingUpload } from "./ImageUploader";
 
 interface ProjectsEditorProps {
@@ -90,21 +90,21 @@ function TagListInput({ label, items, placeholder, variant, onAdd, onRemove }: T
 }
 
 export default function ProjectsEditor({ projects, pendingUploads, onChange }: ProjectsEditorProps) {
-    const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || "");
+    const [selectedIdx, setSelectedIdx] = useState(0);
 
-    const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
+    const safeIdx = projects.length > 0 ? Math.min(selectedIdx, projects.length - 1) : -1;
+    const currentProject = safeIdx >= 0 ? projects[safeIdx] : undefined;
     const getProjectImage = (p: Project) =>
         getUploadPreview(pendingUploads, p.image) || p.image || "/branding/RR_Logo.png";
 
     const handleUpdateField = <K extends keyof Project>(field: K, value: Project[K]) => {
         if (!currentProject) return;
-        onChange(projects.map((p) => (p.id === currentProject.id ? { ...p, [field]: value } : p)));
+        onChange(projects.map((p, idx) => (idx === safeIdx ? { ...p, [field]: value } : p)));
     };
 
     const handleAddNewProject = () => {
-        const newId = `project-${crypto.randomUUID().slice(0, 8)}`;
         const newProject: Project = {
-            id: newId,
+            id: `project-${crypto.randomUUID().slice(0, 8)}`,
             title: "New Robot Platform",
             season: "2025-2026",
             orderIndex: 1,
@@ -115,72 +115,35 @@ export default function ProjectsEditor({ projects, pendingUploads, onChange }: P
             awards: [],
         };
         onChange([newProject, ...projects]);
-        setSelectedProjectId(newId);
+        setSelectedIdx(0);
     };
 
-    const handleDeleteProject = (id: string) => {
-        if (!confirm("Are you sure you want to delete this project?")) return;
-        const updatedList = projects.filter((p) => p.id !== id);
-        onChange(updatedList);
-        if (selectedProjectId === id) setSelectedProjectId(updatedList[0]?.id || "");
+    const handleDeleteProject = () => {
+        if (!currentProject || !confirm("Are you sure you want to delete this project?")) return;
+        onChange(projects.filter((_, idx) => idx !== safeIdx));
+        setSelectedIdx(Math.max(0, safeIdx - 1));
     };
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left: Project Catalog List */}
-            <div className="lg:col-span-4 dash-sidebar-card flex flex-col gap-4">
-                <div className="flex items-center justify-between">
-                    <h2 className="dash-section-title">Robots &amp; Projects ({projects.length})</h2>
-                    <button onClick={handleAddNewProject} className="btn-add">+ Add Project</button>
-                </div>
-
-                <div className="dash-list-container">
-                    {projects.map((p) => {
-                        const imgSrc = getProjectImage(p);
-                        return (
-                            <div
-                                key={p.id}
-                                onClick={() => setSelectedProjectId(p.id)}
-                                className={`dash-list-item ${
-                                    p.id === currentProject?.id ? "dash-list-item-active" : "dash-list-item-inactive"
-                                }`}
-                            >
-                                <div className="flex items-center gap-3 min-w-0">
-                                    <div className="relative w-10 h-10 bg-[#252525] border border-[#333] flex-shrink-0">
-                                        <Image
-                                            src={imgSrc}
-                                            alt={p.title}
-                                            fill
-                                            sizes="40px"
-                                            className="object-contain"
-                                            unoptimized={imgSrc.startsWith("data:") || imgSrc.startsWith("blob:")}
-                                        />
-                                    </div>
-                                    <div className="min-w-0">
-                                        <p className="text-xs font-bold truncate leading-tight">{p.title}</p>
-                                        <p className="text-[10px] text-gray-400 font-mono">{p.season}</p>
-                                    </div>
-                                </div>
-                                <span className="text-[10px] font-mono text-gray-500">#{p.orderIndex}</span>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* Middle: Edit Form */}
-            {currentProject && (
-                <div className="lg:col-span-5 dash-editor-card flex flex-col gap-4">
-                    <div className="dash-editor-header">
-                        <div>
-                            <span className="dash-eyebrow">Editing Robot / Project</span>
-                            <h3 className="text-lg font-bold text-white">{currentProject.title}</h3>
-                        </div>
-                        <button onClick={() => handleDeleteProject(currentProject.id)} className="dash-delete-btn">
-                            Delete
-                        </button>
-                    </div>
-
+        <CatalogEditorShell
+            listTitle={`Robots & Projects (${projects.length})`}
+            addLabel="+ Add Project"
+            onAdd={handleAddNewProject}
+            items={projects}
+            getItemMeta={(p, idx) => ({
+                key: `${idx}-${p.id}`,
+                title: p.title,
+                subtitle: p.season,
+                imageSrc: getProjectImage(p),
+                trailing: <span className="text-[10px] font-mono text-gray-500">#{p.orderIndex}</span>,
+            })}
+            isSelected={(_, idx) => idx === safeIdx}
+            onSelect={(_, idx) => setSelectedIdx(idx)}
+            editorEyebrow="Editing Robot / Project"
+            editorTitle={currentProject?.title}
+            onDelete={handleDeleteProject}
+            editorBody={
+                currentProject && (
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-2">
                             <label className="dash-label">Title</label>
@@ -265,37 +228,32 @@ export default function ProjectsEditor({ projects, pendingUploads, onChange }: P
 
                         <div className="col-span-2">
                             <ImageUploader
-                                key={`project-img-${currentProject.id}`}
+                                key={`project-img-${safeIdx}`}
                                 currentPath={currentProject.image}
                                 previewOverride={getUploadPreview(pendingUploads, currentProject.image)}
                                 targetDirectory="assets/projects"
                                 itemIdentifier={currentProject.id}
                                 onImageSelected={(path, upload) => {
-                                    const updatedList = projects.map((p) =>
-                                        p.id === currentProject.id ? { ...p, image: path } : p
+                                    const updatedList = projects.map((p, idx) =>
+                                        idx === safeIdx ? { ...p, image: path } : p
                                     );
                                     onChange(updatedList, upload);
                                 }}
                             />
                         </div>
                     </div>
-                </div>
-            )}
-
-            {/* Right: Live Preview Card */}
-            {currentProject && (
-                <div className="lg:col-span-3 flex flex-col gap-3">
-                    <span className="dash-preview-label">Live Card Preview</span>
-                    <div>
-                        <ProjectCard
-                            project={currentProject}
-                            imageSrc={getProjectImage(currentProject)}
-                            maxHighlights={2}
-                            showPriority
-                        />
-                    </div>
-                </div>
-            )}
-        </div>
+                )
+            }
+            preview={
+                currentProject && (
+                    <ProjectCard
+                        project={currentProject}
+                        imageSrc={getProjectImage(currentProject)}
+                        maxHighlights={2}
+                        showPriority
+                    />
+                )
+            }
+        />
     );
 }

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import "./local.css";
 import HeroSection from "./components/HeroSection";
 import MissionStatement from "./components/MissionStatement";
@@ -5,6 +6,10 @@ import DonorScroller from "./components/DonorScroller";
 import ProjectShowcase from "./components/ProjectShowcase";
 import MemberPreview from "./components/MemberPreview";
 import SubFooter from "../components/subfooter";
+
+export const metadata: Metadata = {
+    alternates: { canonical: "/" },
+};
 
 export default function Home() {
     return (

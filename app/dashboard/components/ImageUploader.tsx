@@ -3,7 +3,7 @@
 import { useState, useRef } from "react";
 import Image from "next/image";
 import { compressClientImage, type CompressedImageResult } from "../util/compressClientImage";
-import { getAssetPolicy, getAssetWebPath, type AssetDirectory } from "@/app/util/assetPolicy";
+import { ASSET_POLICIES, getAssetWebPath, isLocalAssetUrl, type AssetDirectory } from "@/app/util/assetPolicy";
 
 export interface PendingUpload {
     targetPath: string; // e.g. "public/assets/members/john-doe.png"
@@ -26,7 +26,7 @@ export async function validateAndCompressUpload(
         alert("Please select a PNG, JPG, or WebP image.");
         return null;
     }
-    const policy = getAssetPolicy(targetDirectory);
+    const policy = ASSET_POLICIES[targetDirectory];
     return compressClientImage(file, policy.maxDimension, policy.quality);
 }
 
@@ -100,7 +100,7 @@ export default function ImageUploader({
                             fill
                             sizes="80px"
                             className="object-cover"
-                            unoptimized={preview.startsWith("data:") || preview.startsWith("blob:")}
+                            unoptimized={isLocalAssetUrl(preview)}
                         />
                     ) : (
                         <span className="text-[10px] text-gray-500 uppercase font-bold text-center px-1">

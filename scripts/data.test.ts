@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import sharp from "sharp";
 
 import { getNextMeetingDetails } from "../app/data/announcements";
 import {
@@ -20,11 +22,16 @@ import {
 } from "../app/data/projects";
 import { donors } from "../app/data/donors";
 import features from "../app/data/features";
-import siteConfig, { getEventsSchema, getOrganizationSchema } from "../app/data/seo";
+import siteConfig, { buildPageMetadata, getEventsSchema, getOrganizationSchema } from "../app/data/seo";
+import robots from "../app/robots";
+import sitemap from "../app/sitemap";
 import locales from "../app/data/locales";
-import { ALLOWED_RASTER_EXTENSIONS, getAssetWebPath } from "../app/util/assetPolicy";
-import { format24HourTime, parseTimeToMinutes } from "../app/util/dataHelpers";
-import { utf8ToBase64 } from "../app/dashboard/services/githubApi";
+import { ALLOWED_RASTER_EXTENSIONS, getAssetWebPath, isLocalAssetUrl } from "../app/util/assetPolicy";
+import { format24HourTime, parseTimeToMinutes } from "../app/util/time";
+import { commitFile, createPullRequest, utf8ToBase64 } from "../app/dashboard/services/githubApi";
+import { verifyGitHubAuth } from "../app/dashboard/auth/githubAuth";
+import worker from "../cloudflare-worker/src/index";
+import { optimizeImageFile } from "./optimizeImages";
 
 test("getNextMeetingDetails handles America/Chicago timezone, midnight, 9 PM cutoff, and weekends", () => {
     // Monday Jan 12, 2026 00:00 CST (America/Chicago midnight "24" edge case)
@@ -159,19 +166,64 @@ test("seo.ts reads social URLs from locales and formats event schedule times", (
     assert.ok(orgNode && "sameAs" in orgNode);
     assert.deepEqual(orgNode.sameAs, [locales.contact.githubUrl, locales.contact.discordUrl]);
 
-    const eventsSchema = getEventsSchema([
-        {
-            id: "test-evt",
-            title: "Morning Workshop",
-            dayOfWeek: "Saturday",
-            time: "10:30 AM - 2:15 PM",
-            location: "Custom Lab",
-        },
-    ]);
-    const item = eventsSchema.itemListElement[0];
-    assert.equal(item.eventSchedule.startTime, "10:30");
-    assert.equal(item.eventSchedule.endTime, "14:15");
-    assert.equal(item.location.name, "Custom Lab");
+    const eventsSchema = getEventsSchema(
+        [
+            {
+                id: "test-evt",
+                title: "Morning Workshop",
+                dayOfWeek: "Saturday",
+                time: "10:30 AM - 2:15 PM",
+                location: "Custom Lab",
+            },
+        ],
+        [
+            {
+                id: "comp-1",
+                title: "Midwest Regional",
+                date: "November 14, 2026",
+                category: "Competition",
+                time: "9:00 AM - 5:00 PM",
+                location: DEFAULT_LOCATION,
+            },
+        ]
+    );
+    const recurringItem = eventsSchema.itemListElement[0] as {
+        "@type": string;
+        eventSchedule: { startTime: string; endTime: string; scheduleTimezone: string };
+        location: { name: string; address?: unknown };
+    };
+    assert.equal(recurringItem["@type"], "EventSeries");
+    assert.equal(recurringItem.eventSchedule.startTime, "10:30");
+    assert.equal(recurringItem.eventSchedule.endTime, "14:15");
+    assert.equal(recurringItem.eventSchedule.scheduleTimezone, "America/Chicago");
+    assert.equal(recurringItem.location.name, "Custom Lab");
+    assert.equal(recurringItem.location.address, undefined);
+
+    const customItem = eventsSchema.itemListElement[1] as {
+        "@type": string;
+        startDate: string;
+        endDate: string;
+        location: { address?: { streetAddress: string } };
+    };
+    assert.equal(customItem["@type"], "Event");
+    assert.equal(customItem.startDate, "2026-11-14T09:00:00");
+    assert.equal(customItem.endDate, "2026-11-14T17:00:00");
+    assert.equal(customItem.location.address?.streetAddress, "1440 N Market St");
+
+    assert.equal(siteConfig.url, "https://msoevex.com");
+    const meta = buildPageMetadata({ title: "Projects", description: "Desc", path: "/projects", noIndex: true });
+    assert.equal(meta.alternates?.canonical, "/projects");
+    assert.deepEqual(meta.robots, { index: false, follow: false });
+
+    const robotsConfig = robots();
+    assert.equal(robotsConfig.sitemap, "https://msoevex.com/sitemap.xml");
+    assert.deepEqual((robotsConfig.rules as { disallow?: string[] }).disallow, ["/redirect", "/dashboard"]);
+
+    const sitemapEntries = sitemap();
+    assert.deepEqual(
+        sitemapEntries.map((e) => e.url),
+        ["https://msoevex.com/", "https://msoevex.com/projects", "https://msoevex.com/events", "https://msoevex.com/members"]
+    );
 });
 
 test("app/data/*.json files exist and match exported data shapes", () => {
@@ -199,9 +251,162 @@ test("parseTimeToMinutes, format24HourTime, and utf8ToBase64 handle edge cases",
     assert.equal(Buffer.from(utf8ToBase64(sample), "base64").toString("utf8"), sample);
 });
 
-test("assetPolicy exports shared raster extensions and web paths", () => {
+test("assetPolicy exports shared raster extensions, web paths, and local URL check", () => {
     assert.equal(getAssetWebPath("assets/members", "test.jpg"), "/assets/members/test.jpg");
     assert.ok(!(ALLOWED_RASTER_EXTENSIONS as readonly string[]).includes(".svg"));
+    assert.equal(isLocalAssetUrl("data:image/png;base64,abc"), true);
+    assert.equal(isLocalAssetUrl("blob:http://localhost/1"), true);
+    assert.equal(isLocalAssetUrl("/assets/members/test.jpg"), false);
+});
+
+async function withMockFetch(
+    handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
+    fn: () => Promise<void>
+) {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
+        Promise.resolve(handler(typeof input === "string" ? input : input.toString(), init));
+    try {
+        await fn();
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+}
+
+test("cloudflare worker enforces allowed origins, validates code, and exchanges OAuth tokens", async () => {
+    const env = { CLIENT_ID: "cid", CLIENT_SECRET: "csecret" };
+    const forbidden = await worker.fetch(
+        new Request("https://worker.test/token", {
+            method: "POST",
+            headers: { Origin: "https://evil.example" },
+            body: JSON.stringify({ code: "abc" }),
+        }),
+        env
+    );
+    assert.equal(forbidden.status, 403);
+
+    const missingCode = await worker.fetch(
+        new Request("https://worker.test/token", {
+            method: "POST",
+            headers: { Origin: "https://msoevex.com", "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+        }),
+        env
+    );
+    assert.equal(missingCode.status, 400);
+
+    await withMockFetch(
+        () =>
+            new Response(JSON.stringify({ access_token: "gho_123" }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+            }),
+        async () => {
+            const okRes = await worker.fetch(
+                new Request("https://worker.test/token", {
+                    method: "POST",
+                    headers: { Origin: "https://msoevex.com", "Content-Type": "application/json" },
+                    body: JSON.stringify({ code: "code-1" }),
+                }),
+                env
+            );
+            assert.equal(okRes.status, 200);
+            assert.equal(okRes.headers.get("Access-Control-Allow-Origin"), "https://msoevex.com");
+            const body = (await okRes.json()) as { token: string };
+            assert.equal(body.token, "gho_123");
+        }
+    );
+});
+
+test("verifyGitHubAuth short-circuits on active org membership and falls back to repo write access", async () => {
+    const calls: string[] = [];
+    await withMockFetch(
+        (url) => {
+            calls.push(url);
+            if (url.endsWith("/user")) {
+                return new Response(JSON.stringify({ login: "officer", id: 1, avatar_url: "", name: null, html_url: "" }), { status: 200 });
+            }
+            if (url.includes("/user/memberships/orgs/")) {
+                return new Response(JSON.stringify({ state: "active" }), { status: 200 });
+            }
+            return new Response("{}", { status: 404 });
+        },
+        async () => {
+            const status = await verifyGitHubAuth("tok");
+            assert.equal(status.isAuthenticated, true);
+            assert.equal(status.isAuthorized, true);
+            assert.equal(calls.length, 2);
+        }
+    );
+
+    await withMockFetch(
+        (url) => {
+            if (url.endsWith("/user")) {
+                return new Response(JSON.stringify({ login: "collab", id: 2, avatar_url: "", name: null, html_url: "" }), { status: 200 });
+            }
+            if (url.includes("/repos/")) {
+                return new Response(JSON.stringify({ permissions: { push: true } }), { status: 200 });
+            }
+            return new Response("{}", { status: 404 });
+        },
+        async () => {
+            const status = await verifyGitHubAuth("tok");
+            assert.equal(status.isAuthorized, true);
+        }
+    );
+});
+
+test("commitFile and createPullRequest send expected GitHub API payloads", async () => {
+    const requests: { url: string; method: string; body?: string }[] = [];
+    await withMockFetch(
+        (url, init) => {
+            requests.push({ url, method: init?.method || "GET", body: init?.body as string | undefined });
+            if ((init?.method || "GET") === "GET") {
+                return new Response(JSON.stringify({ sha: "old-sha" }), { status: 200 });
+            }
+            if (url.endsWith("/pulls")) {
+                return new Response(JSON.stringify({ number: 42, html_url: "https://github.com/pr/42", title: "Test", state: "open" }), { status: 201 });
+            }
+            return new Response(JSON.stringify({ content: { path: "app/data/donors.json" }, commit: { sha: "new-sha" } }), { status: 200 });
+        },
+        async () => {
+            await commitFile("tok", "feat/x", "app/data/donors.json", "[]\n", "Update donors");
+            const putReq = requests.find((r) => r.method === "PUT");
+            assert.ok(putReq?.body?.includes('"sha":"old-sha"'));
+            const pr = await createPullRequest("tok", "feat/x", "PR Title", "Body");
+            assert.equal(pr.number, 42);
+        }
+    );
+});
+
+test("optimizeImageFile converts to unique webp filename without clobbering existing webp", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vex-opt-"));
+    try {
+        const existingWebp = path.join(tmpDir, "photo.webp");
+        const newPng = path.join(tmpDir, "photo.png");
+        fs.writeFileSync(existingWebp, Buffer.from("existing"));
+        const pngBuf = await sharp({
+            create: { width: 800, height: 600, channels: 3, background: { r: 197, g: 5, b: 12 } },
+        })
+            .png()
+            .toBuffer();
+        fs.writeFileSync(newPng, pngBuf);
+
+        const changed = await optimizeImageFile(newPng, {
+            folder: tmpDir,
+            maxWidth: 400,
+            maxHeight: 400,
+            quality: 78,
+            skipUnderBytes: 100 * 1024,
+            preferWebp: true,
+        });
+        assert.equal(changed, true);
+        assert.equal(fs.existsSync(newPng), false);
+        assert.equal(fs.readFileSync(existingWebp, "utf8"), "existing");
+        assert.equal(fs.existsSync(path.join(tmpDir, "photo-1.webp")), true);
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
 });
 
 test("all local /assets/ and /branding/ paths referenced in data files exist under public/", () => {

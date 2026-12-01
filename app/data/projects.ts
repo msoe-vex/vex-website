@@ -1,4 +1,3 @@
-import { compareProjects, sortProjects, getUniqueSeasons } from "@/app/util/dataHelpers";
 import projectsData from "./projects.json";
 
 export interface Project {
@@ -15,14 +14,20 @@ export interface Project {
 
 export const projects: Project[] = projectsData as Project[];
 
-export { compareProjects };
+export function compareProjects(a: Project, b: Project): number {
+    if (a.season !== b.season) {
+        return b.season.localeCompare(a.season);
+    }
+    return b.orderIndex - a.orderIndex;
+}
 
 export function getSortedProjects(list: Project[] = projects): Project[] {
-    return sortProjects(list);
+    return [...list].sort(compareProjects);
 }
 
 export function getAvailableSeasons(list: Project[] = projects): string[] {
-    return getUniqueSeasons(list);
+    const sorted = Array.from(new Set(list.map((p) => p.season))).sort().reverse();
+    return ["All", ...sorted];
 }
 
 export default projects;

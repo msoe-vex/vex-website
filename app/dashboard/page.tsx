@@ -164,7 +164,6 @@ export default function DashboardPage() {
     const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
 
     const [isReviewOpen, setIsReviewOpen] = useState(false);
-    const [prSessionId, setPrSessionId] = useState(0);
     const [discardCounter, setDiscardCounter] = useState(0);
     const authCheckInitiated = useRef(false);
 
@@ -297,7 +296,6 @@ export default function DashboardPage() {
         setBaseline(structuredClone(data));
         setPendingUploads([]);
         setPendingDeletes([]);
-        setPrSessionId((prev) => prev + 1);
     };
 
     const handleDiscard = () => {
@@ -467,7 +465,6 @@ export default function DashboardPage() {
 
             {isReviewOpen && (
                 <DiffReviewModal
-                    key={`diff-review-modal-${prSessionId}`}
                     onClose={() => setIsReviewOpen(false)}
                     token={token}
                     pendingChanges={pendingChanges}

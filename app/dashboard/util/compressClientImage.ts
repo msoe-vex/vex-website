@@ -24,9 +24,6 @@ const MIME_TO_EXT: Record<SupportedImageMime, "jpg" | "png" | "webp"> = {
 
 const MAX_INPUT_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
 
-// If a PNG payload in base64 exceeds ~500KB, attempt WebP conversion to save bandwidth
-const MAX_PNG_BASE64_LENGTH_BEFORE_WEBP = 700_000;
-
 export async function compressClientImage(
     file: File,
     maxDimension: number = 1200,
@@ -79,28 +76,13 @@ export async function compressClientImage(
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
 
-        // Preserve PNG and WebP transparency; rasterize other formats to JPEG
-        let outputMime: SupportedImageMime =
-            file.type === "image/png"
-                ? "image/png"
-                : file.type === "image/webp"
-                  ? "image/webp"
-                  : "image/jpeg";
+        // Prefer WebP when supported (smallest payload with transparency); fall back to PNG/JPEG
+        let outputMime: SupportedImageMime = "image/webp";
         let dataUrl = canvas.toDataURL(outputMime, quality);
 
-        // If browser doesn't support WebP canvas encoding, fall back to PNG to keep transparency
-        if (outputMime === "image/webp" && !dataUrl.startsWith("data:image/webp")) {
-            outputMime = "image/png";
+        if (!dataUrl.startsWith("data:image/webp")) {
+            outputMime = file.type === "image/png" ? "image/png" : "image/jpeg";
             dataUrl = canvas.toDataURL(outputMime, quality);
-        }
-
-        // If PNG is still very large, test WebP compression (which also preserves transparency)
-        if (outputMime === "image/png" && dataUrl.length > MAX_PNG_BASE64_LENGTH_BEFORE_WEBP) {
-            const webpUrl = canvas.toDataURL("image/webp", quality);
-            if (webpUrl.startsWith("data:image/webp")) {
-                dataUrl = webpUrl;
-                outputMime = "image/webp";
-            }
         }
 
         const commaIdx = dataUrl.indexOf(",");

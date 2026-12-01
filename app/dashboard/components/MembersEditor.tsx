@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import type { Member, SubsystemRole, MemberStatus } from "@/app/data/members";
 import { SUBSYSTEM_ROLES } from "@/app/data/members";
 import { MemberCard } from "@/app/components/cards";
+import CatalogEditorShell from "./CatalogEditorShell";
 import ImageUploader, { getUploadPreview, PendingUpload } from "./ImageUploader";
 
 interface MembersEditorProps {
@@ -15,10 +15,11 @@ interface MembersEditorProps {
 
 export default function MembersEditor({ members, pendingUploads, onChange }: MembersEditorProps) {
     const [searchTerm, setSearchTerm] = useState("");
-    const [selectedMemberId, setSelectedMemberId] = useState<string>(members[0]?.id || "");
+    const [selectedIdx, setSelectedIdx] = useState(0);
     const [filterStatus, setFilterStatus] = useState<"all" | MemberStatus>("all");
 
-    const currentMember = members.find((m) => m.id === selectedMemberId) || members[0];
+    const safeIdx = members.length > 0 ? Math.min(selectedIdx, members.length - 1) : -1;
+    const currentMember = safeIdx >= 0 ? members[safeIdx] : undefined;
     const getMemberImage = (m: Member) =>
         getUploadPreview(pendingUploads, m.image) || m.image || "/branding/RR_Icon.png";
 
@@ -28,11 +29,17 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
         return matchesSearch && (filterStatus === "all" || m.status === filterStatus);
     });
 
+    const idError =
+        currentMember &&
+        (!currentMember.id.trim()
+            ? "ID Slug cannot be empty."
+            : members.some((m, idx) => idx !== safeIdx && m.id === currentMember.id)
+              ? "Another member already uses this ID Slug."
+              : null);
+
     const handleUpdateField = <K extends keyof Member>(field: K, value: Member[K]) => {
         if (!currentMember) return;
-        const updatedList = members.map((m) => (m.id === currentMember.id ? { ...m, [field]: value } : m));
-        if (field === "id" && typeof value === "string") setSelectedMemberId(value);
-        onChange(updatedList);
+        onChange(members.map((m, idx) => (idx === safeIdx ? { ...m, [field]: value } : m)));
     };
 
     const handleSubsystemToggle = (sub: SubsystemRole) => {
@@ -45,9 +52,8 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
     };
 
     const handleAddNewMember = () => {
-        const newId = `member-${crypto.randomUUID().slice(0, 8)}`;
         const newMember: Member = {
-            id: newId,
+            id: `member-${crypto.randomUUID().slice(0, 8)}`,
             name: "New Member",
             role: "Controls Member",
             subsystems: ["Controls"],
@@ -58,25 +64,22 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
             contributions: "",
         };
         onChange([newMember, ...members]);
-        setSelectedMemberId(newId);
+        setSelectedIdx(0);
     };
 
-    const handleDeleteMember = (id: string) => {
-        if (!confirm("Are you sure you want to delete this member?")) return;
-        const updatedList = members.filter((m) => m.id !== id);
+    const handleDeleteMember = () => {
+        if (!currentMember || !confirm("Are you sure you want to delete this member?")) return;
+        const updatedList = members.filter((_, idx) => idx !== safeIdx);
         onChange(updatedList);
-        if (selectedMemberId === id) setSelectedMemberId(updatedList[0]?.id || "");
+        setSelectedIdx(Math.max(0, safeIdx - 1));
     };
 
     return (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left Sidebar: Member Directory */}
-            <div className="lg:col-span-4 dash-sidebar-card flex flex-col gap-4">
-                <div className="flex items-center justify-between">
-                    <h2 className="dash-section-title">Team Directory ({members.length})</h2>
-                    <button onClick={handleAddNewMember} className="btn-add">+ Add Member</button>
-                </div>
-
+        <CatalogEditorShell
+            listTitle={`Team Directory (${members.length})`}
+            addLabel="+ Add Member"
+            onAdd={handleAddNewMember}
+            filterSlot={
                 <div className="flex flex-col gap-2">
                     <input
                         type="text"
@@ -99,62 +102,34 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                         ))}
                     </div>
                 </div>
-
-                <div className="dash-list-container">
-                    {filteredMembers.map((m) => {
-                        const imgSrc = getMemberImage(m);
-                        return (
-                            <div
-                                key={m.id}
-                                onClick={() => setSelectedMemberId(m.id)}
-                                className={`dash-list-item ${
-                                    m.id === currentMember?.id ? "dash-list-item-active" : "dash-list-item-inactive"
-                                }`}
-                            >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                    <div className="relative w-8 h-8 rounded-full overflow-hidden bg-[#2a2a2a] flex-shrink-0">
-                                        <Image
-                                            src={imgSrc}
-                                            alt={m.name}
-                                            fill
-                                            sizes="32px"
-                                            className="object-cover"
-                                            unoptimized={imgSrc.startsWith("data:") || imgSrc.startsWith("blob:")}
-                                        />
-                                    </div>
-                                    <div className="min-w-0">
-                                        <p className="text-xs font-bold truncate leading-tight">{m.name}</p>
-                                        <p className="text-[10px] text-gray-400 truncate">{m.role}</p>
-                                    </div>
-                                </div>
-                                <span
-                                    className={`text-[9px] font-mono uppercase px-1.5 py-0.5 border flex-shrink-0 ${
-                                        m.status === "active"
-                                            ? "bg-emerald-950/60 text-emerald-400 border-emerald-800/40"
-                                            : "bg-[#202022] text-gray-400 border-[#333333]"
-                                    }`}
-                                >
-                                    {m.status}
-                                </span>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* Middle: Edit Form */}
-            {currentMember && (
-                <div className="lg:col-span-5 dash-editor-card flex flex-col gap-4">
-                    <div className="dash-editor-header">
-                        <div>
-                            <span className="dash-eyebrow">Editing Member</span>
-                            <h3 className="text-lg font-bold text-white">{currentMember.name}</h3>
-                        </div>
-                        <button onClick={() => handleDeleteMember(currentMember.id)} className="dash-delete-btn">
-                            Delete
-                        </button>
-                    </div>
-
+            }
+            items={filteredMembers}
+            getItemMeta={(m, idx) => ({
+                key: `${idx}-${m.id}`,
+                title: m.name,
+                subtitle: m.role,
+                imageSrc: getMemberImage(m),
+                imageClassName: "object-cover",
+                imageFrameClassName: "relative w-8 h-8 rounded-full overflow-hidden bg-[#2a2a2a] flex-shrink-0",
+                trailing: (
+                    <span
+                        className={`text-[9px] font-mono uppercase px-1.5 py-0.5 border flex-shrink-0 ${
+                            m.status === "active"
+                                ? "bg-emerald-950/60 text-emerald-400 border-emerald-800/40"
+                                : "bg-[#202022] text-gray-400 border-[#333333]"
+                        }`}
+                    >
+                        {m.status}
+                    </span>
+                ),
+            })}
+            isSelected={(m) => m === currentMember}
+            onSelect={(m) => setSelectedIdx(members.indexOf(m))}
+            editorEyebrow="Editing Member"
+            editorTitle={currentMember?.name}
+            onDelete={handleDeleteMember}
+            editorBody={
+                currentMember && (
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-2 sm:col-span-1">
                             <label className="dash-label">Full Name</label>
@@ -172,8 +147,9 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                                 type="text"
                                 value={currentMember.id}
                                 onChange={(e) => handleUpdateField("id", e.target.value)}
-                                className="dash-input font-mono"
+                                className={`dash-input font-mono ${idError ? "!border-red-500" : ""}`}
                             />
+                            {idError && <p className="text-[10px] text-red-400 mt-1">{idError}</p>}
                         </div>
 
                         <div className="col-span-2 sm:col-span-1">
@@ -285,37 +261,32 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
 
                         <div className="col-span-2">
                             <ImageUploader
-                                key={`member-img-${currentMember.id}`}
+                                key={`member-img-${safeIdx}`}
                                 currentPath={currentMember.image}
                                 previewOverride={getUploadPreview(pendingUploads, currentMember.image)}
                                 targetDirectory="assets/members"
-                                itemIdentifier={currentMember.id}
+                                itemIdentifier={currentMember.id || `member-${safeIdx}`}
                                 onImageSelected={(path, upload) => {
-                                    const updatedList = members.map((m) =>
-                                        m.id === currentMember.id ? { ...m, image: path } : m
+                                    const updatedList = members.map((m, idx) =>
+                                        idx === safeIdx ? { ...m, image: path } : m
                                     );
                                     onChange(updatedList, upload);
                                 }}
                             />
                         </div>
                     </div>
-                </div>
-            )}
-
-            {/* Right: Live Card Preview */}
-            {currentMember && (
-                <div className="lg:col-span-3 flex flex-col gap-3">
-                    <span className="dash-preview-label">Live Card Preview</span>
-                    <div>
-                        <MemberCard
-                            member={currentMember}
-                            imageSrc={getMemberImage(currentMember)}
-                            showLinks
-                            thumbSizeClass="w-20 h-20"
-                        />
-                    </div>
-                </div>
-            )}
-        </div>
+                )
+            }
+            preview={
+                currentMember && (
+                    <MemberCard
+                        member={currentMember}
+                        imageSrc={getMemberImage(currentMember)}
+                        showLinks
+                        thumbSizeClass="w-20 h-20"
+                    />
+                )
+            }
+        />
     );
 }

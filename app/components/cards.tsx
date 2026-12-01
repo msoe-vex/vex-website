@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Member } from "@/app/data/members";
 import type { Project } from "@/app/data/projects";
 import locales from "@/app/data/locales";
+import { isLocalAssetUrl } from "@/app/util/assetPolicy";
 
 export function safeHref(url?: string): string | undefined {
     if (!url) return undefined;
@@ -12,10 +13,6 @@ export function safeHref(url?: string): string | undefined {
     } catch {
         return undefined;
     }
-}
-
-function isLocalDataUrl(src: string): boolean {
-    return src.startsWith("data:") || src.startsWith("blob:");
 }
 
 interface MemberCardProps {
@@ -75,7 +72,7 @@ export function MemberCard({
                                     fill
                                     loading={eagerImage ? "eager" : "lazy"}
                                     sizes="(max-width: 640px) 96px, 112px"
-                                    unoptimized={isLocalDataUrl(imageSrc)}
+                                    unoptimized={isLocalAssetUrl(imageSrc)}
                                     className="object-cover object-center"
                                 />
                             </div>
@@ -198,7 +195,7 @@ export function ProjectCard({
                             width={150}
                             height={95}
                             loading={eagerImage ? "eager" : "lazy"}
-                            unoptimized={isLocalDataUrl(imageSrc)}
+                            unoptimized={isLocalAssetUrl(imageSrc)}
                             className="opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
                             style={{ width: "auto", height: "auto", maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
                         />

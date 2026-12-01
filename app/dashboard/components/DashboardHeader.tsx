@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Image from "next/image";
 import type { GitHubUser } from "../auth/githubAuth";
 import { TARGET_ORG } from "../auth/githubAuth";
@@ -20,12 +19,9 @@ export default function DashboardHeader({
     onOpenReview,
     onDiscard,
 }: DashboardHeaderProps) {
-    const [showConfirmClear, setShowConfirmClear] = useState(false);
-
     return (
         <header className="bg-[#141416] border-b border-[#2b2b2b] px-4 py-3 sm:px-6">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-                {/* Brand & Org Status */}
                 <div className="flex items-center gap-3">
                     <Image
                         src="/branding/RR_Icon.png"
@@ -49,11 +45,13 @@ export default function DashboardHeader({
                     </div>
                 </div>
 
-                {/* Actions & User Profile */}
                 <div className="flex items-center gap-2.5">
                     <button
                         type="button"
-                        onClick={() => setShowConfirmClear(true)}
+                        onClick={() =>
+                            confirm(`Discard all ${modifiedCount} pending changes and reset to the last published state?`) &&
+                            onDiscard()
+                        }
                         disabled={modifiedCount === 0}
                         className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors border ${
                             modifiedCount > 0
@@ -74,7 +72,7 @@ export default function DashboardHeader({
                                 : "bg-[#252525] text-gray-500 cursor-not-allowed"
                         }`}
                     >
-                        <span>Review & Create PR</span>
+                        <span>Review &amp; Create PR</span>
                         {modifiedCount > 0 && (
                             <span className="bg-white text-black font-black text-[10px] px-1.5 py-0.2 rounded-full">
                                 {modifiedCount}
@@ -100,45 +98,6 @@ export default function DashboardHeader({
                     </div>
                 </div>
             </div>
-
-            {/* Clear Changes Confirmation Menu Modal */}
-            {showConfirmClear && (
-                <div className="modal-overlay">
-                    <div className="dash-card w-full max-w-md p-6 shadow-2xl flex flex-col gap-4">
-                        <div className="flex flex-col gap-1">
-                            <span className="dash-eyebrow">
-                                Confirmation
-                            </span>
-                            <h3 className="text-lg font-black uppercase text-white">
-                                Discard All Changes?
-                            </h3>
-                        </div>
-                        <p className="text-xs text-gray-300 leading-relaxed">
-                            Are you sure you want to discard all <strong className="text-white">{modifiedCount}</strong> pending changes and reset to the last published state? Any uncommitted edits and new image uploads will be cleared.
-                        </p>
-                        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#26262a]">
-                            <button
-                                type="button"
-                                onClick={() => setShowConfirmClear(false)}
-                                className="btn-secondary px-3 py-1.5"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    onDiscard();
-                                    setShowConfirmClear(false);
-                                }}
-                                className="px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white bg-red-700 hover:bg-red-800 cursor-pointer"
-                            >
-                                Discard Changes
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
         </header>
     );
 }
-
