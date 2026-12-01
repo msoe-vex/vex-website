@@ -3,20 +3,27 @@ export interface Env {
     CLIENT_SECRET: string;
 }
 
+const ALLOWED_ORIGINS = new Set([
+    "https://msoevex.com",
+    "https://www.msoevex.com",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]);
+
 const worker = {
     async fetch(request: Request, env: Env): Promise<Response> {
-        const origin = request.headers.get("Origin") || "*";
+        const originHeader = request.headers.get("Origin");
+        const allowedOrigin = originHeader && ALLOWED_ORIGINS.has(originHeader) ? originHeader : null;
+
+        if (originHeader && !allowedOrigin) {
+            return jsonResponse({ error: "Origin not allowed" }, 403, null);
+        }
 
         // Handle CORS Preflight
         if (request.method === "OPTIONS") {
             return new Response(null, {
                 status: 204,
-                headers: {
-                    "Access-Control-Allow-Origin": origin,
-                    "Access-Control-Allow-Methods": "POST, OPTIONS",
-                    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-                    "Access-Control-Max-Age": "86400",
-                },
+                headers: corsHeaders(allowedOrigin),
             });
         }
 
@@ -25,16 +32,16 @@ const worker = {
         // POST /token or POST /
         if (request.method === "POST" && (url.pathname === "/token" || url.pathname === "/" || url.pathname === "/api/token")) {
             try {
-                const body = (await request.json().catch(() => ({}))) as { code?: string };
-                if (!body.code) {
-                    return jsonResponse({ error: "Missing 'code' parameter in request body" }, 400, origin);
+                const body = (await request.json().catch(() => null)) as { code?: unknown } | null;
+                if (!body || typeof body.code !== "string" || body.code.trim().length === 0) {
+                    return jsonResponse({ error: "Missing or invalid 'code' parameter in request body" }, 400, allowedOrigin);
                 }
 
                 if (!env.CLIENT_ID || !env.CLIENT_SECRET) {
                     return jsonResponse(
                         { error: "Cloudflare Worker is missing CLIENT_ID or CLIENT_SECRET environment variables." },
                         500,
-                        origin
+                        allowedOrigin
                     );
                 }
 
@@ -49,9 +56,18 @@ const worker = {
                     body: JSON.stringify({
                         client_id: env.CLIENT_ID,
                         client_secret: env.CLIENT_SECRET,
-                        code: body.code,
+                        code: body.code.trim(),
                     }),
                 });
+
+                if (!ghResponse.ok) {
+                    console.error("GitHub OAuth endpoint returned non-OK status:", ghResponse.status);
+                    return jsonResponse(
+                        { error: "Upstream GitHub authentication service returned an error" },
+                        502,
+                        allowedOrigin
+                    );
+                }
 
                 const ghData = (await ghResponse.json().catch(() => ({}))) as {
                     access_token?: string;
@@ -68,7 +84,7 @@ const worker = {
                     return jsonResponse(
                         { error: ghData.error_description || ghData.error || "GitHub did not return an access token" },
                         400,
-                        origin
+                        allowedOrigin
                     );
                 }
 
@@ -77,13 +93,10 @@ const worker = {
                     access_token: ghData.access_token,
                     expires_in: ghData.expires_in,
                     refresh_token: ghData.refresh_token,
-                }, 200, origin);
+                }, 200, allowedOrigin);
             } catch (err: unknown) {
-                return jsonResponse(
-                    { error: err instanceof Error ? err.message : "Internal worker error" },
-                    500,
-                    origin
-                );
+                console.error("Cloudflare Worker error:", err);
+                return jsonResponse({ error: "Internal worker error" }, 500, allowedOrigin);
             }
         }
 
@@ -93,21 +106,32 @@ const worker = {
                 usage: "Send POST to /token with { code: 'github_oauth_code' }",
             },
             200,
-            origin
+            allowedOrigin
         );
     },
 };
 
 export default worker;
 
-function jsonResponse(data: unknown, status = 200, origin = "*"): Response {
+function corsHeaders(allowedOrigin: string | null): Record<string, string> {
+    const headers: Record<string, string> = {
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Max-Age": "86400",
+    };
+    if (allowedOrigin) {
+        headers["Access-Control-Allow-Origin"] = allowedOrigin;
+        headers["Vary"] = "Origin";
+    }
+    return headers;
+}
+
+function jsonResponse(data: unknown, status = 200, allowedOrigin: string | null = null): Response {
     return new Response(JSON.stringify(data), {
         status,
         headers: {
             "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Methods": "POST, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type, Authorization",
+            ...corsHeaders(allowedOrigin),
         },
     });
 }

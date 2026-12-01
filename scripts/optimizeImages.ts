@@ -82,9 +82,9 @@ async function optimizeImageFile(filePath: string, rule: CompressionRule): Promi
 
         const optimizedBuffer = await pipeline.toBuffer();
 
-        // Only overwrite if it saved meaningful space (> 5%) or shrank oversized resolution
+        // Always overwrite if EXIF rotation was applied, or if it saved meaningful space (> 5%) or shrank oversized resolution
         const savedBytes = originalStats.size - optimizedBuffer.length;
-        if (savedBytes > originalStats.size * 0.05 || (needsResize && savedBytes > 0)) {
+        if (hasExifRotation || savedBytes > originalStats.size * 0.05 || (needsResize && savedBytes > 0)) {
             fs.writeFileSync(filePath, optimizedBuffer);
             const savedPct = ((savedBytes / originalStats.size) * 100).toFixed(1);
             console.log(

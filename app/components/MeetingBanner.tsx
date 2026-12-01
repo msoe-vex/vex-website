@@ -1,16 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import meetingAnnouncement, { getNextMeetingDetails } from "@/app/data/announcements";
 import locales from "@/app/data/locales";
 import Link from "next/link";
+
+const subscribe = () => () => {};
+let cachedDay: number | null = null;
+let cachedDetails: ReturnType<typeof getNextMeetingDetails> | null = null;
+
+function getClientSnapshot() {
+    const day = new Date().getDay();
+    if (cachedDetails && cachedDay === day) {
+        return cachedDetails;
+    }
+    cachedDay = day;
+    cachedDetails = getNextMeetingDetails();
+    return cachedDetails;
+}
+
+function getServerSnapshot() {
+    return null;
+}
 
 /**
  * Top announcement strip highlighting the next upcoming team meeting.
  * Scrolls naturally with the page content above the navigation bar.
  */
 export default function MeetingBanner() {
-    const [details] = useState(() => getNextMeetingDetails());
+    const details = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
 
     if (!meetingAnnouncement.show) return null;
 
@@ -20,11 +38,11 @@ export default function MeetingBanner() {
                 <div className="flex items-center gap-2">
                     <span className="inline-block w-2 h-2 bg-[#c5050c] rotate-45 animate-pulse" />
                     <span className="font-semibold text-gray-200">
-                        {details.text}
+                        {details ? details.text : "\u00A0"}
                     </span>
                 </div>
                 <Link
-                    href={details.link}
+                    href={details ? details.link : "/events"}
                     className="text-[#f87171] hover:text-white underline underline-offset-2 transition-colors uppercase font-bold text-xs"
                 >
                     {locales.events.bannerLink}

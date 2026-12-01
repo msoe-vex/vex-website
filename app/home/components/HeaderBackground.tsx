@@ -46,6 +46,14 @@ export function set_mouse_position(
 }
 
 /**
+ * Resets tracked cursor position when leaving the hero section.
+ */
+export function reset_mouse_position(): void {
+    mouse_x = Number.MIN_SAFE_INTEGER;
+    mouse_y = Number.MIN_SAFE_INTEGER;
+}
+
+/**
  * High-performance canvas particle animation with:
  * - Dynamic spatial interactions
  * - Cursor proximity detection tinting nearby dots & connecting lines in universal brand red (#c5050c)
@@ -85,48 +93,48 @@ export default function HeaderBackground({
             dots.push(randDot(canvas.width, canvas.height, MIN_DOT_SPEED, MAX_DOT_SPEED));
         }
 
-        // Resize handler with debounce/resize check
-        const handleResize = () => {
-            updateCanvasSize();
-        };
-        window.addEventListener("resize", handleResize);
+        let isVisible = true;
+        const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        let animationFrameId: number | null = null;
 
-        let animationFrameId: number;
+        const shouldAnimate = (): boolean =>
+            isVisible && !document.hidden && !prefersReducedMotion.matches;
 
-        // Main animation loop
-        const render = (): void => {
+        const drawFrame = (advance: boolean): void => {
             const width = canvas.width;
             const height = canvas.height;
 
             ctx.clearRect(0, 0, width, height);
 
             // 1. Move and react dots
-            for (let i = 0; i < dots.length; i++) {
-                const dot = dots[i];
-                dot.x += dot.dx;
-                dot.y += dot.dy;
+            if (advance) {
+                for (let i = 0; i < dots.length; i++) {
+                    const dot = dots[i];
+                    dot.x += dot.dx;
+                    dot.y += dot.dy;
 
-                // Mouse interaction physics
-                const dxMouse = dot.x - mouse_x;
-                const dyMouse = dot.y - mouse_y;
-                const distMouseSq = dxMouse * dxMouse + dyMouse * dyMouse;
-                const minMouseDistSq = MIN_MOUSE_DIST * MIN_MOUSE_DIST;
+                    // Mouse interaction physics
+                    const dxMouse = dot.x - mouse_x;
+                    const dyMouse = dot.y - mouse_y;
+                    const distMouseSq = dxMouse * dxMouse + dyMouse * dyMouse;
+                    const minMouseDistSq = MIN_MOUSE_DIST * MIN_MOUSE_DIST;
 
-                if (distMouseSq < minMouseDistSq && distMouseSq > 0) {
-                    const distMouse = Math.sqrt(distMouseSq);
-                    const force = (MIN_MOUSE_DIST - distMouse) / MIN_MOUSE_DIST;
-                    const angle = Math.atan2(dyMouse, dxMouse);
+                    if (distMouseSq < minMouseDistSq && distMouseSq > 0) {
+                        const distMouse = Math.sqrt(distMouseSq);
+                        const force = (MIN_MOUSE_DIST - distMouse) / MIN_MOUSE_DIST;
+                        const angle = Math.atan2(dyMouse, dxMouse);
 
-                    dot.x += Math.cos(angle) * force * 3;
-                    dot.y += Math.sin(angle) * force * 3;
+                        dot.x += Math.cos(angle) * force * 3;
+                        dot.y += Math.sin(angle) * force * 3;
+                    }
+
+                    // Wrap boundaries
+                    if (dot.x < -DOT_DIAMETER) dot.x = width + DOT_RADIUS;
+                    else if (dot.x > width + DOT_DIAMETER) dot.x = -DOT_RADIUS;
+
+                    if (dot.y < -DOT_DIAMETER) dot.y = height + DOT_RADIUS;
+                    else if (dot.y > height + DOT_DIAMETER) dot.y = -DOT_RADIUS;
                 }
-
-                // Wrap boundaries
-                if (dot.x < -DOT_DIAMETER) dot.x = width + DOT_RADIUS;
-                else if (dot.x > width + DOT_DIAMETER) dot.x = -DOT_RADIUS;
-
-                if (dot.y < -DOT_DIAMETER) dot.y = height + DOT_RADIUS;
-                else if (dot.y > height + DOT_DIAMETER) dot.y = -DOT_RADIUS;
             }
 
             // 2. Render connecting lines
@@ -195,15 +203,61 @@ export default function HeaderBackground({
 
             // Reset shadow to avoid affecting subsequent frames
             ctx.shadowBlur = 0;
+        };
 
+        // Main animation loop
+        const render = (): void => {
+            if (!shouldAnimate()) {
+                animationFrameId = null;
+                return;
+            }
+            drawFrame(true);
             animationFrameId = requestAnimationFrame(render);
         };
 
-        animationFrameId = requestAnimationFrame(render);
+        const syncAnimation = (): void => {
+            if (shouldAnimate()) {
+                if (animationFrameId === null) {
+                    animationFrameId = requestAnimationFrame(render);
+                }
+            } else if (animationFrameId !== null) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
+        };
+
+        // Resize handler with debounce/resize check
+        const handleResize = () => {
+            updateCanvasSize();
+            if (!shouldAnimate()) {
+                drawFrame(false);
+            }
+        };
+        window.addEventListener("resize", handleResize);
+        document.addEventListener("visibilitychange", syncAnimation);
+        prefersReducedMotion.addEventListener("change", syncAnimation);
+
+        const intersectionObserver = new IntersectionObserver(
+            (entries) => {
+                isVisible = entries[0]?.isIntersecting ?? true;
+                syncAnimation();
+            },
+            { threshold: 0 }
+        );
+        intersectionObserver.observe(canvas);
+
+        // Draw initial frame so reduced-motion users still see the static constellation
+        drawFrame(false);
+        syncAnimation();
 
         return () => {
             window.removeEventListener("resize", handleResize);
-            cancelAnimationFrame(animationFrameId);
+            document.removeEventListener("visibilitychange", syncAnimation);
+            prefersReducedMotion.removeEventListener("change", syncAnimation);
+            intersectionObserver.disconnect();
+            if (animationFrameId !== null) {
+                cancelAnimationFrame(animationFrameId);
+            }
         };
     }, []);
 
@@ -212,7 +266,6 @@ export default function HeaderBackground({
             ref={canvasRef}
             id={id}
             className={classes}
-            onMouseMove={set_mouse_position}
         />
     );
 }

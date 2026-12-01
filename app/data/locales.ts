@@ -5,11 +5,11 @@
 export const locales = {
     branding: {
         teamName: "Raider Robotics",
-        shortName: "Raider Robotics Vex U",
+        shortName: "Raider Robotics VEX U",
         institution: "Milwaukee School of Engineering",
         institutionAbbr: "MSOE",
-        tagline: "Milwaukee School of Engineering • Vex U Robotics",
-        missionSubtitle: "MSOE Vex U"
+        tagline: "Milwaukee School of Engineering • VEX U Robotics",
+        missionSubtitle: "MSOE VEX U"
     },
     mission: {
         title: "Our Mission",
@@ -23,7 +23,7 @@ export const locales = {
             {
                 number: "02",
                 label: "INNOVATE",
-                description: "Custom CAD models, software and manufacturing systems, for competitive robotics that push the boundaries."
+                description: "Custom CAD models, software and manufacturing systems for competitive robotics that push the boundaries."
             },
             {
                 number: "03",

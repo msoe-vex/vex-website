@@ -89,9 +89,11 @@ export default function MemberPreview() {
                                                 </span>
                                             ))}
                                         </div>
-                                        <span className="text-xs text-gray-400 flex-shrink-0">
-                                            Class of {member.gradYear}
-                                        </span>
+                                        {member.gradYear != null && (
+                                            <span className="text-xs text-gray-400 flex-shrink-0">
+                                                Class of {member.gradYear}
+                                            </span>
+                                        )}
                                     </div>
 
                                     {/* Main Row: Big Square Image on left, Name/Major/Contributions on right */}
@@ -100,7 +102,7 @@ export default function MemberPreview() {
                                             <div className="chamfer-thumb-outer w-20 h-20 sm:w-24 sm:h-24 flex-shrink-0">
                                                 <div className="chamfer-thumb-inner bg-[#222226]">
                                                     <Image
-                                                        src={member.image || "/branding/RR_Icon.png"}
+                                                        src={member.image}
                                                         alt={member.name}
                                                         fill
                                                         sizes="(max-width: 640px) 80px, 96px"

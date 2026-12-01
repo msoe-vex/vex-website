@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import donors, { Donor } from "@/app/data/donors";
 import locales from "@/app/data/locales";
+import { getAssetWebPath } from "@/app/util/assetPolicy";
 import "./donors.css";
 
 export default function DonorScroller() {
@@ -11,12 +12,15 @@ export default function DonorScroller() {
     const loopedDonors: Donor[] = [...donors, ...donors, ...donors];
 
     const viewportRef = useRef<HTMLDivElement>(null);
-    const isInteractingRef = useRef(false);
+    const isHoveredRef = useRef(false);
     const isDraggingRef = useRef(false);
+    const isVisibleRef = useRef(true);
     const startXRef = useRef(0);
     const scrollStartRef = useRef(0);
     const movedDistanceRef = useRef(0);
+    const scrollAccumRef = useRef(0);
     const prevTimestampRef = useRef<number | null>(null);
+    const syncAnimationRef = useRef<(() => void) | null>(null);
 
     // Cache the total scroll loop width to avoid querying scrollWidth inside requestAnimationFrame
     const loopWidthRef = useRef(0);
@@ -35,6 +39,7 @@ export default function DonorScroller() {
         if (viewport.scrollLeft === 0) {
             viewport.scrollLeft = singleWidth;
         }
+        scrollAccumRef.current = viewport.scrollLeft;
 
         // Keep loopWidth updated when screen resizes without running in the animation loop
         const resizeObserver = new ResizeObserver(() => {
@@ -44,45 +49,88 @@ export default function DonorScroller() {
         });
         resizeObserver.observe(viewport);
 
-        let animationFrameId: number;
+        let animationFrameId: number | null = null;
         const scrollSpeedPxPerSec = 45; // Smooth automatic scroll rate
         const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-        const handleVisibility = () => {
+        const shouldRun = () =>
+            !isHoveredRef.current &&
+            !isDraggingRef.current &&
+            !document.hidden &&
+            isVisibleRef.current &&
+            !prefersReducedMotion.matches;
+
+        const stopAnimation = () => {
+            if (animationFrameId !== null) {
+                cancelAnimationFrame(animationFrameId);
+                animationFrameId = null;
+            }
             prevTimestampRef.current = null;
         };
-        document.addEventListener("visibilitychange", handleVisibility);
 
         const step = (timestamp: number) => {
+            if (!shouldRun()) {
+                animationFrameId = null;
+                prevTimestampRef.current = null;
+                return;
+            }
+
             if (prevTimestampRef.current === null) {
                 prevTimestampRef.current = timestamp;
             }
-            const delta = (timestamp - prevTimestampRef.current) / 1000;
+            const delta = Math.min((timestamp - prevTimestampRef.current) / 1000, 0.1);
             prevTimestampRef.current = timestamp;
 
-            if (viewport && !isInteractingRef.current && !document.hidden && !prefersReducedMotion.matches) {
-                viewport.scrollLeft += scrollSpeedPxPerSec * delta;
+            // Keep sub-pixel increments in a float ref so high-refresh displays don't truncate to 0
+            scrollAccumRef.current += scrollSpeedPxPerSec * delta;
 
-                // Seamless infinite wrap around boundary using cached width
-                const singleLoopWidth = loopWidthRef.current;
-                if (singleLoopWidth > 0) {
-                    if (viewport.scrollLeft >= singleLoopWidth * 2) {
-                        viewport.scrollLeft -= singleLoopWidth;
-                    } else if (viewport.scrollLeft <= 0) {
-                        viewport.scrollLeft += singleLoopWidth;
-                    }
+            // Seamless infinite wrap around boundary using cached width
+            const singleLoopWidth = loopWidthRef.current;
+            if (singleLoopWidth > 0) {
+                if (scrollAccumRef.current >= singleLoopWidth * 2) {
+                    scrollAccumRef.current -= singleLoopWidth;
+                } else if (scrollAccumRef.current <= 0) {
+                    scrollAccumRef.current += singleLoopWidth;
                 }
             }
+            viewport.scrollLeft = scrollAccumRef.current;
 
             animationFrameId = requestAnimationFrame(step);
         };
 
-        animationFrameId = requestAnimationFrame(step);
+        const syncAnimation = () => {
+            if (shouldRun()) {
+                if (animationFrameId === null) {
+                    scrollAccumRef.current = viewport.scrollLeft;
+                    prevTimestampRef.current = null;
+                    animationFrameId = requestAnimationFrame(step);
+                }
+            } else {
+                stopAnimation();
+            }
+        };
+        syncAnimationRef.current = syncAnimation;
+
+        const intersectionObserver = new IntersectionObserver(
+            (entries) => {
+                isVisibleRef.current = entries[0]?.isIntersecting ?? true;
+                syncAnimation();
+            },
+            { threshold: 0 }
+        );
+        intersectionObserver.observe(viewport);
+
+        document.addEventListener("visibilitychange", syncAnimation);
+        prefersReducedMotion.addEventListener("change", syncAnimation);
+        syncAnimation();
 
         return () => {
+            syncAnimationRef.current = null;
             resizeObserver.disconnect();
-            document.removeEventListener("visibilitychange", handleVisibility);
-            cancelAnimationFrame(animationFrameId);
+            intersectionObserver.disconnect();
+            document.removeEventListener("visibilitychange", syncAnimation);
+            prefersReducedMotion.removeEventListener("change", syncAnimation);
+            stopAnimation();
         };
     }, []);
 
@@ -91,11 +139,12 @@ export default function DonorScroller() {
         if (!viewport) return;
 
         isDraggingRef.current = true;
-        isInteractingRef.current = true;
         startXRef.current = e.pageX;
         scrollStartRef.current = viewport.scrollLeft;
+        scrollAccumRef.current = viewport.scrollLeft;
         movedDistanceRef.current = 0;
         setIsGrabbing(true);
+        syncAnimationRef.current?.();
 
         // Capture pointer events even when dragging outside the element boundary
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -108,25 +157,30 @@ export default function DonorScroller() {
 
         const distance = e.pageX - startXRef.current;
         movedDistanceRef.current = Math.abs(distance);
-        viewport.scrollLeft = scrollStartRef.current - distance;
+        let nextScroll = scrollStartRef.current - distance;
 
         // Wrap around dynamically while dragging using cached width
         const singleLoopWidth = loopWidthRef.current;
         if (singleLoopWidth > 0) {
-            if (viewport.scrollLeft >= singleLoopWidth * 2) {
-                viewport.scrollLeft -= singleLoopWidth;
+            if (nextScroll >= singleLoopWidth * 2) {
+                nextScroll -= singleLoopWidth;
                 scrollStartRef.current -= singleLoopWidth;
-            } else if (viewport.scrollLeft <= 0) {
-                viewport.scrollLeft += singleLoopWidth;
+            } else if (nextScroll <= 0) {
+                nextScroll += singleLoopWidth;
                 scrollStartRef.current += singleLoopWidth;
             }
         }
+        viewport.scrollLeft = nextScroll;
+        scrollAccumRef.current = viewport.scrollLeft;
     };
 
     const handlePointerUp = (e: React.PointerEvent) => {
         isDraggingRef.current = false;
-        isInteractingRef.current = false;
+        if (viewportRef.current) {
+            scrollAccumRef.current = viewportRef.current.scrollLeft;
+        }
         setIsGrabbing(false);
+        syncAnimationRef.current?.();
         try {
             (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
         } catch {
@@ -181,12 +235,12 @@ export default function DonorScroller() {
                             onPointerUp={handlePointerUp}
                             onPointerCancel={handlePointerUp}
                             onMouseEnter={() => {
-                                isInteractingRef.current = true;
+                                isHoveredRef.current = true;
+                                syncAnimationRef.current?.();
                             }}
                             onMouseLeave={() => {
-                                if (!isDraggingRef.current) {
-                                    isInteractingRef.current = false;
-                                }
+                                isHoveredRef.current = false;
+                                syncAnimationRef.current?.();
                             }}
                             className={`donor-marquee-viewport relative w-full overflow-x-auto bg-[#161619] py-4 px-2 ${
                                 isGrabbing ? "cursor-grabbing" : "cursor-grab"
@@ -207,12 +261,18 @@ export default function DonorScroller() {
                                         rel="noreferrer"
                                         onClick={handleCardClick}
                                         draggable={false}
+                                        aria-hidden={index >= donors.length || undefined}
+                                        tabIndex={index >= donors.length ? -1 : undefined}
                                         className="donor-card group flex items-center justify-between gap-4 p-3 bg-[#1e1e22] hover:bg-[#28282e] border-l-4 border-transparent hover:border-[#c5050c] transition-all duration-200 flex-shrink-0 min-w-[220px] clip-chamfer-btn pointer-events-auto"
                                     >
                                         <div className="flex items-center gap-3">
                                             <div className="relative w-16 h-10 flex-shrink-0 bg-white/95 p-1 rounded-sm flex items-center justify-center overflow-hidden">
                                                 <Image
-                                                    src={`/assets/donors/${donor.img}`}
+                                                    src={
+                                                        donor.img.startsWith("/") || donor.img.startsWith("http")
+                                                            ? donor.img
+                                                            : getAssetWebPath("assets/donors", donor.img)
+                                                    }
                                                     alt={donor.alt}
                                                     fill
                                                     sizes="64px"

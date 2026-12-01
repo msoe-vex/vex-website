@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
 jobs:
   verify:
     name: Verify Website Compiles, Runs & Is Usable
@@ -30,11 +34,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate prebuild assets
+        run: pnpm prebuild
+
       - name: Check code formatting & lint
         run: pnpm lint
 
       - name: Verify TypeScript compiles (Typecheck)
         run: pnpm type-check
+
+      - name: Run unit tests
+        run: pnpm test:unit
 
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium

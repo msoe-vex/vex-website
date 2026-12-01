@@ -8,24 +8,34 @@ import ImageUploader, { PendingUpload } from "./ImageUploader";
 
 interface MembersEditorProps {
     members: Member[];
+    pendingUploads: PendingUpload[];
     onChange: (updated: Member[], pendingUpload?: PendingUpload) => void;
 }
 
-export default function MembersEditor({ members, onChange }: MembersEditorProps) {
+function safeHref(url?: string): string | undefined {
+    if (!url) return undefined;
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export default function MembersEditor({ members, pendingUploads, onChange }: MembersEditorProps) {
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedMemberId, setSelectedMemberId] = useState<string>(members[0]?.id || "");
     const [filterStatus, setFilterStatus] = useState<"all" | MemberStatus>("all");
-    const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
 
     const currentMember = members.find((m) => m.id === selectedMemberId) || members[0];
 
+    const getUploadPreview = (webPath?: string) => {
+        if (!webPath) return undefined;
+        return pendingUploads.find((u) => u.targetPath === `public${webPath}`)?.previewUrl;
+    };
+
     const getMemberImage = (m: Member) => {
-        return (
-            previewUrls[m.id] ||
-            (m.image ? previewUrls[m.image] : null) ||
-            m.image ||
-            "/branding/RR_Icon.png"
-        );
+        return getUploadPreview(m.image) || m.image || "/branding/RR_Icon.png";
     };
 
     const filteredMembers = members.filter((m) => {
@@ -39,6 +49,9 @@ export default function MembersEditor({ members, onChange }: MembersEditorProps)
     const handleUpdateField = <K extends keyof Member>(field: K, value: Member[K]) => {
         if (!currentMember) return;
         const updatedList = members.map((m) => (m.id === currentMember.id ? { ...m, [field]: value } : m));
+        if (field === "id" && typeof value === "string") {
+            setSelectedMemberId(value);
+        }
         onChange(updatedList);
     };
 
@@ -52,7 +65,7 @@ export default function MembersEditor({ members, onChange }: MembersEditorProps)
     };
 
     const handleAddNewMember = () => {
-        const newId = `member-${Date.now().toString().slice(-4)}`;
+        const newId = `member-${crypto.randomUUID().slice(0, 8)}`;
         const newMember: Member = {
             id: newId,
             name: "New Member",
@@ -298,8 +311,11 @@ export default function MembersEditor({ members, onChange }: MembersEditorProps)
                             </label>
                             <input
                                 type="number"
-                                value={currentMember.gradYear || 2027}
-                                onChange={(e) => handleUpdateField("gradYear", Number(e.target.value))}
+                                value={currentMember.gradYear ?? ""}
+                                onChange={(e) => {
+                                    const raw = e.target.value;
+                                    handleUpdateField("gradYear", raw === "" ? undefined : Number(raw));
+                                }}
                                 className="dash-input"
                             />
                         </div>
@@ -347,28 +363,11 @@ export default function MembersEditor({ members, onChange }: MembersEditorProps)
                             <ImageUploader
                                 key={`member-img-${currentMember.id}`}
                                 currentPath={currentMember.image}
-                                previewOverride={
-                                    previewUrls[currentMember.id] ||
-                                    (currentMember.image ? previewUrls[currentMember.image] : undefined)
-                                }
+                                previewOverride={getUploadPreview(currentMember.image)}
                                 targetDirectory="assets/members"
                                 itemIdentifier={currentMember.id}
                                 onImageSelected={(path, upload) => {
                                     if (!currentMember) return;
-                                    if (upload?.previewUrl) {
-                                        setPreviewUrls((prev) => ({
-                                            ...prev,
-                                            [currentMember.id]: upload.previewUrl,
-                                            [path]: upload.previewUrl,
-                                        }));
-                                    } else {
-                                        setPreviewUrls((prev) => {
-                                            const copy = { ...prev };
-                                            delete copy[currentMember.id];
-                                            delete copy[path];
-                                            return copy;
-                                        });
-                                    }
                                     const updatedList = members.map((m) =>
                                         m.id === currentMember.id ? { ...m, image: path } : m
                                     );
@@ -380,8 +379,11 @@ export default function MembersEditor({ members, onChange }: MembersEditorProps)
                 </div>
             )}
 
-            {/* Right: Live Preview Card */}
-            {currentMember && (
+            {/* Right: Live Card Preview */}
+            {currentMember && (() => {
+                const linkedinHref = safeHref(currentMember.linkedin);
+                const githubHref = safeHref(currentMember.github);
+                return (
                 <div className="lg:col-span-3 flex flex-col gap-3">
                     <span className="dash-preview-label">
                         Live Card Preview
@@ -401,11 +403,13 @@ export default function MembersEditor({ members, onChange }: MembersEditorProps)
                                             </span>
                                         ))}
                                     </div>
-                                    <span className="text-[11px] text-gray-400">
-                                        {currentMember.status === "alumni"
-                                            ? `Alumni (${currentMember.gradYear})`
-                                            : `Class of ${currentMember.gradYear}`}
-                                    </span>
+                                    {currentMember.gradYear != null && (
+                                        <span className="text-[11px] text-gray-400">
+                                            {currentMember.status === "alumni"
+                                                ? `Alumni (${currentMember.gradYear})`
+                                                : `Class of ${currentMember.gradYear}`}
+                                        </span>
+                                    )}
                                 </div>
 
                                 <div className="flex items-start gap-4 mt-2">
@@ -443,24 +447,24 @@ export default function MembersEditor({ members, onChange }: MembersEditorProps)
                                 </div>
                             </div>
 
-                            {(currentMember.github || currentMember.linkedin) && (
+                            {(linkedinHref || githubHref) && (
                                 <div className="flex items-center gap-4 mt-4 pt-3 border-t border-[#26262a] text-xs font-bold uppercase tracking-wider">
-                                    {currentMember.linkedin && (
+                                    {linkedinHref && (
                                         <a
-                                            href={currentMember.linkedin}
+                                            href={linkedinHref}
                                             target="_blank"
-                                            rel="noreferrer"
+                                            rel="noopener noreferrer"
                                             className="text-[#0A66C2] hover:text-white flex items-center gap-1 transition-colors"
                                         >
                                             <span>LinkedIn</span>
                                             <span>→</span>
                                         </a>
                                     )}
-                                    {currentMember.github && (
+                                    {githubHref && (
                                         <a
-                                            href={currentMember.github}
+                                            href={githubHref}
                                             target="_blank"
-                                            rel="noreferrer"
+                                            rel="noopener noreferrer"
                                             className="text-[#c5050c] hover:text-white flex items-center gap-1 transition-colors"
                                         >
                                             <span>GitHub</span>
@@ -472,7 +476,8 @@ export default function MembersEditor({ members, onChange }: MembersEditorProps)
                         </div>
                     </div>
                 </div>
-            )}
+                );
+            })()}
         </div>
     );
 }

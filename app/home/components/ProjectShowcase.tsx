@@ -72,7 +72,7 @@ export default function ProjectShowcase() {
                                         {project.highlights && project.highlights.length > 0 && (
                                             <div className="flex flex-col gap-1 pt-1.5 border-t border-[#26262b]">
                                                 <span className="pub-subsection-label">
-                                                    Technical Highlights
+                                                    {locales.projects.technicalHighlights}
                                                 </span>
                                                 <ul className="text-xs text-gray-300 list-disc list-inside space-y-0.5">
                                                     {project.highlights.slice(0, 2).map((item, idx) => (

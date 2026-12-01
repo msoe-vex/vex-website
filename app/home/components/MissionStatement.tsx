@@ -1,5 +1,3 @@
-"use client";
-
 import locales from "@/app/data/locales";
 import "./mission.css";
 

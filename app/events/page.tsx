@@ -1,9 +1,11 @@
 ﻿"use client";
 
-import { recurringEvents, customEvents, DEFAULT_LOCATION, STEM_CENTER_URL } from "@/app/data/events";
+import { recurringEvents, getSortedCustomEvents, DEFAULT_LOCATION, STEM_CENTER_URL } from "@/app/data/events";
 import locales from "@/app/data/locales";
 import { getEventsSchema } from "@/app/data/seo";
 import { useHashSelection } from "@/app/util/useHashSelection";
+
+const sortedCustomEvents = getSortedCustomEvents();
 
 export default function EventsPage() {
     const highlightedId = useHashSelection();
@@ -12,7 +14,7 @@ export default function EventsPage() {
         <main className="min-h-screen bg-[#0d0d0d] text-white py-12 px-4">
             <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(getEventsSchema()) }}
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(getEventsSchema()).replace(/</g, "\\u003c") }}
             />
             <div className="max-w-6xl mx-auto flex flex-col gap-10">
                 {/* Header */}
@@ -148,14 +150,14 @@ export default function EventsPage() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[#222228]">
-                                {customEvents.length === 0 ? (
+                                {sortedCustomEvents.length === 0 ? (
                                     <tr>
                                         <td colSpan={4} className="py-8 px-4 text-center text-gray-400">
                                             {locales.events.emptyEventsText}
                                         </td>
                                     </tr>
                                 ) : (
-                                    customEvents.map((event) => {
+                                    sortedCustomEvents.map((event) => {
                                     const isSelected = highlightedId === event.id;
 
                                     return (
@@ -196,7 +198,8 @@ export default function EventsPage() {
                                                     {event.title}
                                                 </div>
                                                 <div className="text-gray-400 text-xs mt-0.5 leading-relaxed">
-                                                    {event.time} • {event.description}
+                                                    {event.time}
+                                                    {event.description ? ` • ${event.description}` : ""}
                                                 </div>
                                             </td>
                                             <td className="py-3.5 px-4 text-gray-300">

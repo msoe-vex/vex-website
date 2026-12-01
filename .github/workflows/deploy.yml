@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate prebuild assets
+        run: pnpm prebuild
+
       - name: Check code formatting & lint
         run: pnpm lint
 

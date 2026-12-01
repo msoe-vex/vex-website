@@ -1,6 +1,8 @@
 export const ASSET_DIRECTORIES = ["assets/members", "assets/projects", "assets/donors", "assets/features"] as const;
 export type AssetDirectory = (typeof ASSET_DIRECTORIES)[number];
 
+export const ALLOWED_RASTER_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".gif"] as const;
+
 export const ASSET_POLICIES: Record<AssetDirectory, { maxDimension: number; quality: number }> = {
     "assets/members": { maxDimension: 800, quality: 0.82 },
     "assets/projects": { maxDimension: 1200, quality: 0.82 },

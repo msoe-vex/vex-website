@@ -93,8 +93,8 @@ export function getOrganizationSchema() {
                 image: `${siteConfig.url}${siteConfig.ogImage}`,
                 description: siteConfig.description,
                 sameAs: [
-                    "https://github.com/msoe-vex",
-                    "https://discord.gg/q4GyTzwTKW"
+                    locales.contact.githubUrl,
+                    locales.contact.discordUrl
                 ],
                 parentOrganization: {
                     "@type": "CollegeOrUniversity",
@@ -124,38 +124,64 @@ export function getOrganizationSchema() {
     };
 }
 
+function to24HourTime(raw: string): string | null {
+    const match = raw.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (!match) return null;
+    let hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    const meridiem = match[3]?.toUpperCase();
+    if (minutes < 0 || minutes > 59) return null;
+    if (meridiem) {
+        if (hours < 1 || hours > 12) return null;
+        if (meridiem === "AM") {
+            hours = hours === 12 ? 0 : hours;
+        } else {
+            hours = hours === 12 ? 12 : hours + 12;
+        }
+    } else if (hours < 0 || hours > 23) {
+        return null;
+    }
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
 /**
  * Generates JSON-LD schema for weekly recurring team meetings and events
  */
-export function getEventsSchema() {
+export function getEventsSchema(events = recurringEvents) {
     return {
         "@context": "https://schema.org",
         "@type": "ItemList",
-        itemListElement: recurringEvents.map((event, index) => ({
-            "@type": "Event",
-            position: index + 1,
-            name: event.title,
-            description: event.description,
-            eventSchedule: {
-                "@type": "Schedule",
-                repeatFrequency: "P1W",
-                byDay: `https://schema.org/${event.dayOfWeek}`,
-                startTime: "18:00",
-                endTime: "21:00"
-            },
-            location: {
-                "@type": "Place",
-                name: DEFAULT_LOCATION,
-                address: {
-                    "@type": "PostalAddress",
-                    streetAddress: "1440 N Market St",
-                    addressLocality: "Milwaukee",
-                    addressRegion: "WI",
-                    postalCode: "53202",
-                    addressCountry: "US"
+        itemListElement: events.map((event, index) => {
+            const [startRaw = "", endRaw = ""] = event.time.split(/\s*-\s*/);
+            const startTime = to24HourTime(startRaw) ?? "18:00";
+            const endTime = to24HourTime(endRaw) ?? startTime;
+
+            return {
+                "@type": "Event",
+                position: index + 1,
+                name: event.title,
+                description: event.description,
+                eventSchedule: {
+                    "@type": "Schedule",
+                    repeatFrequency: "P1W",
+                    byDay: `https://schema.org/${event.dayOfWeek}`,
+                    startTime,
+                    endTime
+                },
+                location: {
+                    "@type": "Place",
+                    name: event.location || DEFAULT_LOCATION,
+                    address: {
+                        "@type": "PostalAddress",
+                        streetAddress: "1440 N Market St",
+                        addressLocality: "Milwaukee",
+                        addressRegion: "WI",
+                        postalCode: "53202",
+                        addressCountry: "US"
+                    }
                 }
-            }
-        }))
+            };
+        })
     };
 }
 

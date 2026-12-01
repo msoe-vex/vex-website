@@ -3,10 +3,10 @@
 import { useState, useRef } from "react";
 import Image from "next/image";
 import { compressClientImage } from "../util/compressClientImage";
-import { getAssetPolicy } from "@/app/util/assetPolicy";
+import { getAssetPolicy, getAssetWebPath, type AssetDirectory } from "@/app/util/assetPolicy";
 
 export interface PendingUpload {
-    targetPath: string; // e.g. "public/members/john-doe.png"
+    targetPath: string; // e.g. "public/assets/members/john-doe.png"
     base64Content: string; // Raw base64 data without data:image/... prefix
     previewUrl: string; // Data URL for immediate preview
 }
@@ -14,7 +14,7 @@ export interface PendingUpload {
 interface ImageUploaderProps {
     currentPath?: string;
     previewOverride?: string; // Optional direct dataUrl preview
-    targetDirectory: "assets/members" | "assets/projects" | "assets/donors" | "assets/features";
+    targetDirectory: AssetDirectory;
     itemIdentifier: string; // e.g. member id or project id
     onImageSelected: (imagePath: string, pendingUpload?: PendingUpload) => void;
 }
@@ -41,8 +41,9 @@ export default function ImageUploader({
     }
 
     const handleFile = async (file: File) => {
-        if (!file.type.startsWith("image/")) {
-            alert("Please select an image file (PNG, JPG, WebP, SVG).");
+        const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+        if (!allowedTypes.has(file.type)) {
+            alert("Please select a PNG, JPG, or WebP image.");
             return;
         }
 
@@ -53,7 +54,7 @@ export default function ImageUploader({
 
             // If the item already has an existing file extension (e.g. replacing an avatar),
             // and neither was converted format-wise, retain clean consistency.
-            // Otherwise use the compressed output extension (jpg, png, webp, svg).
+            // Otherwise use the compressed output extension (jpg, png, webp).
             let ext = compressed.extension;
             if (currentPath) {
                 const currentExt = currentPath.split(".").pop()?.toLowerCase();
@@ -64,8 +65,8 @@ export default function ImageUploader({
 
             const cleanId = (itemIdentifier || "upload").toLowerCase().replace(/[^a-z0-9_-]/g, "-");
             const filename = `${cleanId}.${ext}`;
-            const targetPath = `public/${targetDirectory}/${filename}`;
-            const webPath = `/${targetDirectory}/${filename}`;
+            const webPath = getAssetWebPath(targetDirectory, filename);
+            const targetPath = `public${webPath}`;
 
             setPreview(compressed.dataUrl);
 
@@ -80,7 +81,7 @@ export default function ImageUploader({
             }
         } catch (err) {
             console.error("Image processing error", err);
-            alert("Failed to process image file.");
+            alert(err instanceof Error ? err.message : "Failed to process image file.");
         }
     };
 
@@ -135,7 +136,7 @@ export default function ImageUploader({
                     <input
                         ref={fileInputRef}
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp"
                         className="hidden"
                         onChange={(e) => {
                             if (e.target.files && e.target.files[0]) {
@@ -147,7 +148,7 @@ export default function ImageUploader({
                         Drag photo here or <span className="text-[#c5050c] underline">Browse</span>
                     </span>
                     <span className="text-[10px] text-gray-500">
-                        PNG, JPG, WebP, SVG (Saved to public/{targetDirectory}/)
+                        PNG, JPG, WebP (Saved to public/{targetDirectory}/)
                     </span>
                 </div>
             </div>

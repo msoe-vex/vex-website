@@ -4,22 +4,32 @@ import { useState } from "react";
 import Image from "next/image";
 import type { Donor } from "@/app/data/donors";
 import ImageUploader, { PendingUpload } from "./ImageUploader";
+import { getAssetWebPath } from "@/app/util/assetPolicy";
 
 interface DonorsEditorProps {
     donors: Donor[];
+    pendingUploads: PendingUpload[];
     onChange: (updated: Donor[], pendingUpload?: PendingUpload) => void;
 }
 
-export default function DonorsEditor({ donors, onChange }: DonorsEditorProps) {
+function normalizeDonorPath(img: string): string {
+    if (!img) return "/branding/RR_Logo.png";
+    if (img.startsWith("/") || img.startsWith("http")) return img;
+    return getAssetWebPath("assets/donors", img);
+}
+
+export default function DonorsEditor({ donors, pendingUploads, onChange }: DonorsEditorProps) {
     const [selectedIdx, setSelectedIdx] = useState<number>(0);
-    const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
 
     const currentDonor = donors[selectedIdx] || donors[0];
 
-    const getDonorImage = (d: Donor, idx: number) => {
-        const key = `donor-${idx}`;
-        const cleanImg = d.img.startsWith("/") || d.img.startsWith("http") ? d.img : `/assets/donors/${d.img}`;
-        return previewUrls[key] || previewUrls[cleanImg] || cleanImg;
+    const getUploadPreview = (webPath: string) => {
+        return pendingUploads.find((u) => u.targetPath === `public${webPath}`)?.previewUrl;
+    };
+
+    const getDonorImage = (d: Donor) => {
+        const webPath = normalizeDonorPath(d.img);
+        return getUploadPreview(webPath) || webPath;
     };
 
     const handleUpdate = <K extends keyof Donor>(field: K, val: Donor[K]) => {
@@ -31,7 +41,7 @@ export default function DonorsEditor({ donors, onChange }: DonorsEditorProps) {
     const handleAdd = () => {
         const newDonor: Donor = {
             alt: "New Donor",
-            img: "RR_Logo.png",
+            img: "/branding/RR_Logo.png",
             link: "https://",
         };
         const next = [...donors, newDonor];
@@ -66,9 +76,10 @@ export default function DonorsEditor({ donors, onChange }: DonorsEditorProps) {
                 <div className="dash-list-container">
                     {donors.map((d, idx) => {
                         const isSelected = idx === selectedIdx;
+                        const donorImg = getDonorImage(d);
                         return (
                             <div
-                                key={`donor-${d.alt || idx}`}
+                                key={idx}
                                 onClick={() => setSelectedIdx(idx)}
                                 className={`dash-list-item ${
                                     isSelected
@@ -79,14 +90,14 @@ export default function DonorsEditor({ donors, onChange }: DonorsEditorProps) {
                                 <div className="flex items-center gap-3 min-w-0">
                                     <div className="relative w-10 h-10 bg-white/5 border border-[#333] p-1 flex-shrink-0 overflow-hidden">
                                         <Image
-                                            src={getDonorImage(d, idx)}
+                                            src={donorImg}
                                             alt={d.alt}
                                             fill
                                             sizes="40px"
                                             className="object-contain p-0.5"
                                             unoptimized={
-                                                getDonorImage(d, idx).startsWith("data:") ||
-                                                getDonorImage(d, idx).startsWith("blob:")
+                                                donorImg.startsWith("data:") ||
+                                                donorImg.startsWith("blob:")
                                             }
                                             onError={(e) => {
                                                 // fallback
@@ -163,33 +174,13 @@ export default function DonorsEditor({ donors, onChange }: DonorsEditorProps) {
 
                         <div className="col-span-2">
                             <ImageUploader
-                                key={`donor-img-${selectedIdx}-${currentDonor.alt}`}
-                                currentPath={
-                                    currentDonor.img.startsWith("/")
-                                        ? currentDonor.img
-                                        : `/assets/donors/${currentDonor.img}`
-                                }
-                                previewOverride={previewUrls[`donor-${selectedIdx}`]}
+                                key={`donor-img-${selectedIdx}`}
+                                currentPath={normalizeDonorPath(currentDonor.img)}
+                                previewOverride={getUploadPreview(normalizeDonorPath(currentDonor.img))}
                                 targetDirectory="assets/donors"
                                 itemIdentifier={currentDonor.alt.toLowerCase().replace(/\s+/g, "-")}
                                 onImageSelected={(path, upload) => {
-                                    const key = `donor-${selectedIdx}`;
                                     const bare = path.replace(/^\/assets\/donors\//, "").replace(/^\/donors\//, "");
-                                    if (upload?.previewUrl) {
-                                        setPreviewUrls((prev) => ({
-                                            ...prev,
-                                            [key]: upload.previewUrl,
-                                            [path]: upload.previewUrl,
-                                            [`/assets/donors/${bare}`]: upload.previewUrl,
-                                        }));
-                                    } else {
-                                        setPreviewUrls((prev) => {
-                                            const copy = { ...prev };
-                                            delete copy[key];
-                                            delete copy[path];
-                                            return copy;
-                                        });
-                                    }
                                     const next = donors.map((d, idx) =>
                                         idx === selectedIdx ? { ...d, img: bare } : d
                                     );

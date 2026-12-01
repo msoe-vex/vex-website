@@ -282,7 +282,7 @@ export default function LocalesEditor({ locales, onChange }: LocalesEditorProps)
                                             nextPillars[idx] = { ...pillar, label: e.target.value };
                                             updateNested(["mission", "pillars"], nextPillars);
                                         }}
-                                        className="bg-[#242428] border border-[#333] px-2 py-1 text-xs text-white font-bold"
+                                        className="dash-input font-bold"
                                     />
                                     <textarea
                                         rows={3}
@@ -292,7 +292,7 @@ export default function LocalesEditor({ locales, onChange }: LocalesEditorProps)
                                             nextPillars[idx] = { ...pillar, description: e.target.value };
                                             updateNested(["mission", "pillars"], nextPillars);
                                         }}
-                                        className="bg-[#242428] border border-[#333] px-2 py-1 text-xs text-gray-300"
+                                        className="dash-textarea"
                                     />
                                 </div>
                             ))}
@@ -538,7 +538,7 @@ export default function LocalesEditor({ locales, onChange }: LocalesEditorProps)
                             type="url"
                             value={locales.footer.creatorUrl}
                             onChange={(e) => updateNested(["footer", "creatorUrl"], e.target.value)}
-                            className="w-full bg-[#1e1e20] border border-[#333333] px-3 py-2 text-xs text-white font-mono"
+                            className="dash-input font-mono"
                         />
                     </div>
                 </div>

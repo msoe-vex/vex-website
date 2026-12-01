@@ -26,7 +26,7 @@ export default function EventsEditor({
 
     const handleAddRecurring = () => {
         const newEvt: RecurringEvent = {
-            id: `rec-meeting-${Date.now().toString().slice(-4)}`,
+            id: `rec-meeting-${crypto.randomUUID().slice(0, 8)}`,
             title: "General Team Meeting and Collaboration",
             dayOfWeek: "Thursday",
             frequency: "Weekly",
@@ -54,7 +54,7 @@ export default function EventsEditor({
 
     const handleAddCustom = () => {
         const newEvt: CustomEvent = {
-            id: `evt-${Date.now().toString().slice(-4)}`,
+            id: `evt-${crypto.randomUUID().slice(0, 8)}`,
             title: "VEX U Tournament / Workshop",
             date: "November 15, 2026",
             category: "Competition",
@@ -189,6 +189,21 @@ export default function EventsEditor({
 
                             <div className="md:col-span-6">
                                 <label className="dash-label">
+                                    Location URL
+                                </label>
+                                <input
+                                    type="url"
+                                    value={evt.locationUrl || ""}
+                                    onChange={(e) =>
+                                        handleUpdateRecurring(idx, { ...evt, locationUrl: e.target.value })
+                                    }
+                                    placeholder="https://..."
+                                    className="dash-input font-mono"
+                                />
+                            </div>
+
+                            <div className="md:col-span-12">
+                                <label className="dash-label">
                                     Description / Agenda
                                 </label>
                                 <input
@@ -291,7 +306,7 @@ export default function EventsEditor({
                                 />
                             </div>
 
-                            <div className="md:col-span-8">
+                            <div className="md:col-span-4">
                                 <label className="dash-label">
                                     Location
                                 </label>
@@ -300,6 +315,35 @@ export default function EventsEditor({
                                     value={evt.location}
                                     onChange={(e) =>
                                         handleUpdateCustom(idx, { ...evt, location: e.target.value })
+                                    }
+                                    className="dash-input"
+                                />
+                            </div>
+
+                            <div className="md:col-span-4">
+                                <label className="dash-label">
+                                    Location URL
+                                </label>
+                                <input
+                                    type="url"
+                                    value={evt.locationUrl || ""}
+                                    onChange={(e) =>
+                                        handleUpdateCustom(idx, { ...evt, locationUrl: e.target.value })
+                                    }
+                                    placeholder="https://..."
+                                    className="dash-input font-mono"
+                                />
+                            </div>
+
+                            <div className="md:col-span-12">
+                                <label className="dash-label">
+                                    Description
+                                </label>
+                                <input
+                                    type="text"
+                                    value={evt.description || ""}
+                                    onChange={(e) =>
+                                        handleUpdateCustom(idx, { ...evt, description: e.target.value })
                                     }
                                     className="dash-input"
                                 />

@@ -46,7 +46,7 @@ export default function ProjectsPage() {
                 </div>
 
                 {/* Season Filter Bar */}
-                <div className="flex items-center gap-2 bg-[#141416] p-3 border border-[#26262b]">
+                <div className="flex flex-wrap items-center gap-2 bg-[#141416] p-3 border border-[#26262b]">
                     <span className="pub-filter-label">
                         {locales.projects.filterLabel}
                     </span>
@@ -97,7 +97,6 @@ export default function ProjectsPage() {
                                                 alt={project.title}
                                                 width={150}
                                                 height={95}
-                                                priority={index < 3}
                                                 loading={index < 3 ? "eager" : "lazy"}
                                                 className="opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300"
                                                 style={{ width: "auto", height: "auto", maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}

@@ -1,10 +1,15 @@
 import fs from "fs";
 import path from "path";
+import { ALLOWED_RASTER_EXTENSIONS } from "../app/util/assetPolicy";
 
 async function generateFeatures() {
     const featuresDir = path.join(process.cwd(), "public/assets/features");
     const files = fs.readdirSync(featuresDir)
-        .filter(file => /\.(png|jpg|jpeg|gif|webp)$/i.test(file))
+        .filter((file) =>
+            (ALLOWED_RASTER_EXTENSIONS as readonly string[]).includes(
+                path.extname(file).toLowerCase()
+            )
+        )
         .sort();
 
     const output = `const features: string[] = ${JSON.stringify(files)};

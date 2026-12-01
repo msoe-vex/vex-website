@@ -64,22 +64,24 @@ A lightweight, secure Cloudflare Worker proxy that enables 1-click **"Sign in wi
 
 1. Log into your free [Cloudflare Dashboard](https://dash.cloudflare.com/).
 2. In the left navigation, click **Compute (Workers & Pages)** &rarr; **Create application** &rarr; **Create Worker**.
-3. Name it `raider-robotics-auth` and click **Deploy**.
+3. Name it `raider-robotics` (matching `wrangler.toml`) and click **Deploy**.
 4. Click **Edit code** on the top right.
-5. Replace the code with the contents of [`cloudflare-worker/worker.js`](worker.js) (or [`src/index.ts`](src/index.ts)) and click **Deploy**.
+5. Replace the code with the contents of [`src/index.ts`](src/index.ts) and click **Deploy**.
 6. In Worker settings:
    - Click **Settings** tab &rarr; **Variables and Secrets**.
+   - Under **Variables**, add:
+     - Variable name: `CLIENT_ID` &rarr; Value: Your GitHub App Client ID
    - Under **Secrets**, click **Add**:
      - Variable name: `CLIENT_SECRET` &rarr; Value: Your GitHub App Client Secret &rarr; Click **Encrypt**.
-     - Variable name: `CLIENT_ID` &rarr; Value: Your GitHub App Client ID &rarr; Click **Encrypt**.
-7. Copy your Worker URL: `https://raider-robotics-auth.<your-subdomain>.workers.dev`.
+7. Copy your Worker URL: `https://raider-robotics.<your-subdomain>.workers.dev`.
 
 ### Option B: Via Wrangler CLI
+
+`CLIENT_ID` is configured under `[vars]` in [`wrangler.toml`](wrangler.toml). Set `CLIENT_SECRET` as an encrypted Wrangler secret, then deploy:
 
 ```bash
 cd cloudflare-worker
 npx wrangler login
-npx wrangler secret put CLIENT_ID      # Enter your GitHub App Client ID (Iv...)
 npx wrangler secret put CLIENT_SECRET  # Enter your GitHub App Client Secret
 npx wrangler deploy
 ```
@@ -93,20 +95,7 @@ In the website root:
 1. **Local Development (`.env.local`)**:
    ```env
    NEXT_PUBLIC_GITHUB_CLIENT_ID=your_github_app_client_id
-   NEXT_PUBLIC_AUTH_WORKER_URL=https://raider-robotics-auth.<your-subdomain>.workers.dev
-   ```
-
-2. **Code Defaults (`app/dashboard/auth/githubAuth.ts`)**:
-   Update `DEFAULT_GITHUB_CLIENT_ID` and `DEFAULT_AUTH_WORKER_URL` with your production values so that visitors to `msoevex.com` authenticate seamlessly without needing build-time env variables.
-
-## Step 4: Configure the Website
-
-In the website root:
-
-1. **Local Development (`.env.local`)**:
-   ```env
-   NEXT_PUBLIC_GITHUB_CLIENT_ID=your_github_app_client_id
-   NEXT_PUBLIC_AUTH_WORKER_URL=https://raider-robotics-auth.<your-subdomain>.workers.dev
+   NEXT_PUBLIC_AUTH_WORKER_URL=https://raider-robotics.<your-subdomain>.workers.dev
    ```
 
 2. **Code Defaults (`app/dashboard/auth/githubAuth.ts`)**:

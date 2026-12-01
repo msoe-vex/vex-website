@@ -2,7 +2,6 @@
     height: 64px;
     width: 100%;
     padding: 0;
-    align-self: center;
     z-index: 100;
     top: 0;
     position: sticky;
@@ -15,7 +14,6 @@
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
 
     overflow: hidden;
-    box-sizing: border-box;
 }
 
 #navheader {
@@ -25,7 +23,6 @@
     height: 100%;
     gap: 10px;
     padding: 0;
-    overflow: hidden;
 }
 
 .navbutton-logo {
@@ -42,8 +39,6 @@
     padding-left: 45px;
     padding-right: 25px;
 
-    box-sizing: border-box;
-
     color: #ffffff;
     background: rgba(28, 28, 34, 0.65);
     backdrop-filter: blur(10px);
@@ -58,7 +53,7 @@
         flex-basis 0.25s ease,
         background 0.25s ease,
         box-shadow 0.25s ease;
-    
+
     z-index: 2;
 }
 
@@ -69,10 +64,6 @@
     object-fit: contain;
     transform: skewX(-20deg);
     transition: opacity 0.35s ease, transform 0.25s ease;
-}
-
-.header-logo-white {
-    opacity: 1;
 }
 
 .header-logo-red {
@@ -115,13 +106,10 @@
     min-width: 90px;
     padding: 0 20px;
 
-    box-sizing: border-box;
-
     color: #e5e7eb;
     text-decoration: none;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
 
     background: rgba(28, 28, 34, 0.55);
     backdrop-filter: blur(12px);
@@ -141,7 +129,7 @@
         box-shadow 0.22s ease;
 }
 
-/* Bleed the right-most button (Members) off the right screen edge */
+/* Bleed the right-most button off the right screen edge */
 .navbutton-row-link:last-child {
     margin-right: -35px;
     padding-right: 45px;
@@ -164,10 +152,6 @@
     border-color: rgba(239, 68, 68, 0.8);
     box-shadow: 0 4px 25px rgba(197, 5, 12, 0.5);
     z-index: 2;
-}
-
-.navbutton-row-link:hover span {
-    color: #ffffff;
 }
 
 /* MOBILE RESPONSIVENESS (< 640px) */
@@ -198,7 +182,6 @@
     .navbutton-row-link {
         min-width: 52px;
         padding: 0 8px;
-        letter-spacing: 0.02em;
     }
 
     .navbutton-row-link:last-child {

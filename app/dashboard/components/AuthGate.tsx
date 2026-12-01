@@ -6,6 +6,7 @@ import {
     TARGET_ORG,
     TARGET_REPO,
     DEFAULT_GITHUB_CLIENT_ID,
+    OAUTH_STATE_KEY,
 } from "../auth/githubAuth";
 
 interface AuthGateProps {
@@ -22,16 +23,25 @@ export default function AuthGate({ onLogin, loading, error }: AuthGateProps) {
     const handleOAuthClick = () => {
         const activeClientId = process.env.NEXT_PUBLIC_GITHUB_CLIENT_ID || DEFAULT_GITHUB_CLIENT_ID;
 
-        // On production, omit redirect_uri so GitHub automatically uses the configured App callback URL.
-        // On localhost, specify the localhost callback URI.
+        const stateBytes = new Uint8Array(16);
+        window.crypto.getRandomValues(stateBytes);
+        const state = Array.from(stateBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+        sessionStorage.setItem(OAUTH_STATE_KEY, state);
+
+        // Support explicit NEXT_PUBLIC_OAUTH_REDIRECT_URI; on localhost fall back to origin/dashboard;
+        // on production omit redirect_uri so GitHub uses the configured App callback URL.
         const isLocalhost =
             typeof window !== "undefined" &&
             (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
-        const redirectUri = isLocalhost ? `${window.location.origin}/dashboard` : "";
+        const redirectUri =
+            process.env.NEXT_PUBLIC_OAUTH_REDIRECT_URI ||
+            (isLocalhost ? `${window.location.origin}/dashboard` : "");
         // Modern GitHub Apps configure fine-grained permissions and repository scope directly on the App,
         // so no broad legacy `scope` parameter (e.g. scope=repo) is needed.
-        const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${activeClientId}${
+        const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(
+            activeClientId
+        )}&state=${encodeURIComponent(state)}${
             redirectUri ? `&redirect_uri=${encodeURIComponent(redirectUri)}` : ""
         }`;
 
@@ -46,7 +56,7 @@ export default function AuthGate({ onLogin, loading, error }: AuthGateProps) {
     };
 
     return (
-        <div className="min-h-screen bg-[#0d0d0d] text-white flex items-center justify-center p-4">
+        <main className="min-h-screen bg-[#0d0d0d] text-white flex items-center justify-center p-4">
             <div className="w-full max-w-lg dash-card p-6 sm:p-8 shadow-2xl relative">
                 {/* Accent top border */}
                 <div className="absolute top-0 left-0 right-0 h-1 bg-[#c5050c]" />
@@ -57,7 +67,7 @@ export default function AuthGate({ onLogin, loading, error }: AuthGateProps) {
                         alt="Raider Robotics"
                         width={200}
                         height={100}
-                        priority
+                        loading="eager"
                         style={{ width: "auto", height: "auto", maxHeight: "48px" }}
                     />
                     <div>
@@ -163,6 +173,6 @@ export default function AuthGate({ onLogin, loading, error }: AuthGateProps) {
                     </p>
                 </div>
             </div>
-        </div>
+        </main>
     );
 }

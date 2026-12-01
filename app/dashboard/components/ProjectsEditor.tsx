@@ -7,24 +7,102 @@ import ImageUploader, { PendingUpload } from "./ImageUploader";
 
 interface ProjectsEditorProps {
     projects: Project[];
+    pendingUploads: PendingUpload[];
     onChange: (updated: Project[], pendingUpload?: PendingUpload) => void;
 }
 
-export default function ProjectsEditor({ projects, onChange }: ProjectsEditorProps) {
+interface TagListInputProps {
+    label: string;
+    items: string[];
+    placeholder: string;
+    variant: "list" | "badges";
+    onAdd: (item: string) => void;
+    onRemove: (index: number) => void;
+}
+
+function TagListInput({ label, items, placeholder, variant, onAdd, onRemove }: TagListInputProps) {
+    const [draft, setDraft] = useState("");
+
+    const submit = () => {
+        const trimmed = draft.trim();
+        if (!trimmed) return;
+        onAdd(trimmed);
+        setDraft("");
+    };
+
+    return (
+        <div className="col-span-2">
+            <label className="dash-label">{label}</label>
+            <div className="flex gap-2 mb-2">
+                <input
+                    type="text"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder={placeholder}
+                    onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), submit())}
+                    className="dash-input flex-1"
+                />
+                <button
+                    type="button"
+                    onClick={submit}
+                    className="px-3 py-1.5 bg-[#252528] hover:bg-[#333] text-white text-xs font-bold"
+                >
+                    + Add
+                </button>
+            </div>
+            {variant === "list" ? (
+                <div className="flex flex-col gap-1">
+                    {items.map((item, i) => (
+                        <div
+                            key={`${label}-${i}`}
+                            className="flex items-center justify-between bg-[#19191c] px-3 py-1 text-xs text-gray-300 border border-[#26262a]"
+                        >
+                            <span>• {item}</span>
+                            <button
+                                type="button"
+                                onClick={() => onRemove(i)}
+                                className="text-red-400 hover:text-red-300 text-xs font-bold ml-2 cursor-pointer"
+                            >
+                                ×
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <div className="flex flex-wrap gap-1.5">
+                    {items.map((item, i) => (
+                        <span
+                            key={`${label}-${i}`}
+                            className="badge-award flex items-center gap-1.5"
+                        >
+                            <span>{item}</span>
+                            <button
+                                type="button"
+                                onClick={() => onRemove(i)}
+                                className="text-gray-400 hover:text-red-400 cursor-pointer"
+                            >
+                                ×
+                            </button>
+                        </span>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default function ProjectsEditor({ projects, pendingUploads, onChange }: ProjectsEditorProps) {
     const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || "");
-    const [newHighlight, setNewHighlight] = useState("");
-    const [newAward, setNewAward] = useState("");
-    const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
 
     const currentProject = projects.find((p) => p.id === selectedProjectId) || projects[0];
 
+    const getUploadPreview = (webPath?: string) => {
+        if (!webPath) return undefined;
+        return pendingUploads.find((u) => u.targetPath === `public${webPath}`)?.previewUrl;
+    };
+
     const getProjectImage = (p: Project) => {
-        return (
-            previewUrls[p.id] ||
-            (p.image ? previewUrls[p.image] : null) ||
-            p.image ||
-            "/branding/RR_Logo.png"
-        );
+        return getUploadPreview(p.image) || p.image || "/branding/RR_Logo.png";
     };
 
     const handleUpdateField = <K extends keyof Project>(field: K, value: Project[K]) => {
@@ -33,34 +111,8 @@ export default function ProjectsEditor({ projects, onChange }: ProjectsEditorPro
         onChange(updatedList);
     };
 
-    const handleAddHighlight = () => {
-        if (!newHighlight.trim() || !currentProject) return;
-        const updatedHighlights = [...(currentProject.highlights || []), newHighlight.trim()];
-        handleUpdateField("highlights", updatedHighlights);
-        setNewHighlight("");
-    };
-
-    const handleRemoveHighlight = (index: number) => {
-        if (!currentProject) return;
-        const updatedHighlights = (currentProject.highlights || []).filter((_, i) => i !== index);
-        handleUpdateField("highlights", updatedHighlights);
-    };
-
-    const handleAddAward = () => {
-        if (!newAward.trim() || !currentProject) return;
-        const updatedAwards = [...(currentProject.awards || []), newAward.trim()];
-        handleUpdateField("awards", updatedAwards);
-        setNewAward("");
-    };
-
-    const handleRemoveAward = (index: number) => {
-        if (!currentProject) return;
-        const updatedAwards = (currentProject.awards || []).filter((_, i) => i !== index);
-        handleUpdateField("awards", updatedAwards);
-    };
-
     const handleAddNewProject = () => {
-        const newId = `project-${Date.now().toString().slice(-4)}`;
+        const newId = `project-${crypto.randomUUID().slice(0, 8)}`;
         const newProject: Project = {
             id: newId,
             title: "New Robot Platform",
@@ -223,114 +275,49 @@ export default function ProjectsEditor({ projects, onChange }: ProjectsEditorPro
                         </div>
 
                         {/* Technical Highlights */}
-                        <div className="col-span-2">
-                            <label className="dash-label">
-                                Technical Highlights
-                            </label>
-                            <div className="flex gap-2 mb-2">
-                                <input
-                                    type="text"
-                                    value={newHighlight}
-                                    onChange={(e) => setNewHighlight(e.target.value)}
-                                    placeholder="Add engineering highlight..."
-                                    onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAddHighlight())}
-                                    className="dash-input flex-1"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={handleAddHighlight}
-                                    className="px-3 py-1.5 bg-[#252528] hover:bg-[#333] text-white text-xs font-bold"
-                                >
-                                    + Add
-                                </button>
-                            </div>
-                            <div className="flex flex-col gap-1">
-                                {(currentProject.highlights || []).map((h, i) => (
-                                    <div
-                                        key={`proj-highlight-${i}`}
-                                        className="flex items-center justify-between bg-[#19191c] px-3 py-1 text-xs text-gray-300 border border-[#26262a]"
-                                    >
-                                        <span>• {h}</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleRemoveHighlight(i)}
-                                            className="text-red-400 hover:text-red-300 text-xs font-bold ml-2 cursor-pointer"
-                                        >
-                                            ×
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
+                        <TagListInput
+                            label="Technical Highlights"
+                            items={currentProject.highlights || []}
+                            placeholder="Add engineering highlight..."
+                            variant="list"
+                            onAdd={(item) =>
+                                handleUpdateField("highlights", [...(currentProject.highlights || []), item])
+                            }
+                            onRemove={(idx) =>
+                                handleUpdateField(
+                                    "highlights",
+                                    (currentProject.highlights || []).filter((_, i) => i !== idx)
+                                )
+                            }
+                        />
 
                         {/* Awards */}
-                        <div className="col-span-2">
-                            <label className="dash-label">
-                                Awards Won
-                            </label>
-                            <div className="flex gap-2 mb-2">
-                                <input
-                                    type="text"
-                                    value={newAward}
-                                    onChange={(e) => setNewAward(e.target.value)}
-                                    placeholder="e.g. Design Award Finalist..."
-                                    onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAddAward())}
-                                    className="dash-input flex-1"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={handleAddAward}
-                                    className="px-3 py-1.5 bg-[#252528] hover:bg-[#333] text-white text-xs font-bold"
-                                >
-                                    + Add
-                                </button>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                                {(currentProject.awards || []).map((a, i) => (
-                                    <span
-                                        key={`proj-award-${i}`}
-                                        className="badge-award flex items-center gap-1.5"
-                                    >
-                                        <span>{a}</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleRemoveAward(i)}
-                                            className="text-gray-400 hover:text-red-400 cursor-pointer"
-                                        >
-                                            ×
-                                        </button>
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
+                        <TagListInput
+                            label="Awards Won"
+                            items={currentProject.awards || []}
+                            placeholder="e.g. Design Award Finalist..."
+                            variant="badges"
+                            onAdd={(item) =>
+                                handleUpdateField("awards", [...(currentProject.awards || []), item])
+                            }
+                            onRemove={(idx) =>
+                                handleUpdateField(
+                                    "awards",
+                                    (currentProject.awards || []).filter((_, i) => i !== idx)
+                                )
+                            }
+                        />
 
                         {/* Image Uploader */}
                         <div className="col-span-2">
                             <ImageUploader
                                 key={`project-img-${currentProject.id}`}
                                 currentPath={currentProject.image}
-                                previewOverride={
-                                    previewUrls[currentProject.id] ||
-                                    (currentProject.image ? previewUrls[currentProject.image] : undefined)
-                                }
+                                previewOverride={getUploadPreview(currentProject.image)}
                                 targetDirectory="assets/projects"
                                 itemIdentifier={currentProject.id}
                                 onImageSelected={(path, upload) => {
                                     if (!currentProject) return;
-                                    if (upload?.previewUrl) {
-                                        setPreviewUrls((prev) => ({
-                                            ...prev,
-                                            [currentProject.id]: upload.previewUrl,
-                                            [path]: upload.previewUrl,
-                                        }));
-                                    } else {
-                                        setPreviewUrls((prev) => {
-                                            const copy = { ...prev };
-                                            delete copy[currentProject.id];
-                                            delete copy[path];
-                                            return copy;
-                                        });
-                                    }
                                     const updatedList = projects.map((p) =>
                                         p.id === currentProject.id ? { ...p, image: path } : p
                                     );

@@ -37,6 +37,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ```bash
 pnpm lint          # Run ESLint
 pnpm type-check    # Verify TypeScript compilation (tsc --noEmit)
+pnpm test:unit     # Run unit tests for data and utility scripts
 pnpm test          # Run Playwright smoke test (verifies site compiles, runs & is usable)
 ```
 
@@ -56,8 +57,8 @@ All static website content, rosters, project catalogs, and UI copy are centraliz
 | [`app/data/projects.ts`](app/data/projects.ts) | **Project Catalog** | Robot platform builds, season tags, technical highlights, awards won, and GitHub repo links. |
 | [`app/data/members.ts`](app/data/members.ts) | **Team Roster** | Current & alumni member profiles, roles, subsystems (`Controls`, `Design`, `Eboard`), graduation year, GitHub, and LinkedIn links. |
 | [`app/data/events.ts`](app/data/events.ts) | **Calendar & Schedule** | Recurring weekly meetings, competition dates, workshop sessions, and room locations. |
-| [`app/data/announcements.ts`](app/data/announcements.ts) | **Meeting Banner** | Top announcement bar logic computing the next meeting day (Tuesday/Thursday) and location. |
-| [`app/data/donors.ts`](app/data/donors.ts) | **Donors Marquee** | Organization and company names, logo image filenames in `public/donors/`, and external donor URLs. |
+| [`app/data/announcements.ts`](app/data/announcements.ts) | **Meeting Banner** | Top announcement bar logic computing the next meeting day (Monday/Wednesday/Friday) and location. |
+| [`app/data/donors.ts`](app/data/donors.ts) | **Donors Marquee** | Organization and company names, logo image filenames in `public/assets/donors/`, and external donor URLs. |
 
 ---
 

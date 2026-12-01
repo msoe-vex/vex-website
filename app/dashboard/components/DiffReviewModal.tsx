@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { PendingUpload } from "./ImageUploader";
 import {
     createBranch,
+    deleteBranch,
     commitFile,
     deleteFile,
     createPullRequest,
@@ -17,7 +18,6 @@ export interface PendingFileChange {
 }
 
 interface DiffReviewModalProps {
-    isOpen: boolean;
     onClose: () => void;
     token: string;
     pendingChanges: PendingFileChange[];
@@ -27,7 +27,6 @@ interface DiffReviewModalProps {
 }
 
 export default function DiffReviewModal({
-    isOpen,
     onClose,
     token,
     pendingChanges,
@@ -46,16 +45,11 @@ export default function DiffReviewModal({
     const [createdPr, setCreatedPr] = useState<PullRequestResult | null>(null);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    if (!isOpen) return null;
+    const hasPendingWork =
+        pendingChanges.length > 0 || pendingUploads.length > 0 || pendingDeletes.length > 0;
+    const canSubmit = !isSubmitting && hasPendingWork && prTitle.trim().length > 0;
 
     const handleClose = () => {
-        setCreatedPr(null);
-        setErrorMessage(null);
-        setStatusMessage(null);
-        setPrTitle(
-            `Update website data via Dashboard (${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })})`
-        );
-        setPrDescription("Automated content update submitted via Raider Robotics Web Dashboard.");
         onClose();
     };
 
@@ -64,13 +58,15 @@ export default function DiffReviewModal({
         setErrorMessage(null);
         setStatusMessage("Initializing branch on msoe-vex/vex-website...");
 
-        try {
-            const timestamp = Date.now();
-            const branchName = `dashboard/update-${timestamp}`;
+        const timestamp = Date.now();
+        const branchName = `dashboard/update-${timestamp}`;
+        let branchCreated = false;
 
+        try {
             // 1. Create branch
             setStatusMessage(`Creating feature branch '${branchName}'...`);
             await createBranch(token, branchName, "main");
+            branchCreated = true;
 
             // 2. Commit uploaded images if any
             for (const upload of pendingUploads) {
@@ -127,11 +123,15 @@ export default function DiffReviewModal({
                     : ""
             }\n\n*Created with Raider Robotics Dashboard*`;
 
-            const pr = await createPullRequest(token, branchName, prTitle, fullBody, "main");
+            const pr = await createPullRequest(token, branchName, prTitle.trim(), fullBody, "main");
+            branchCreated = false;
             setCreatedPr(pr);
             setStatusMessage(null);
             onPrCreatedSuccess();
         } catch (err: unknown) {
+            if (branchCreated) {
+                await deleteBranch(token, branchName).catch(() => {});
+            }
             setErrorMessage(err instanceof Error ? err.message : "Failed to create Pull Request.");
             setStatusMessage(null);
         } finally {
@@ -304,7 +304,7 @@ export default function DiffReviewModal({
                             </button>
                             <button
                                 onClick={handleSubmitPr}
-                                disabled={isSubmitting || pendingChanges.length === 0}
+                                disabled={!canSubmit}
                                 className="btn-primary disabled:opacity-50 px-6 py-2.5 flex items-center gap-2"
                             >
                                 {isSubmitting ? (

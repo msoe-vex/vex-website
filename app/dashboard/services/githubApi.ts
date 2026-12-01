@@ -29,46 +29,8 @@ export function utf8ToBase64(str: string): string {
     );
 }
 
-export function base64ToUtf8(str: string): string {
-    const cleaned = str.replace(/\s/g, "");
-    return decodeURIComponent(
-        Array.prototype.map
-            .call(atob(cleaned), (c: string) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-            .join("")
-    );
-}
-
-/**
- * Retrieves the raw text and SHA of a file in the repository.
- */
-export async function fetchFileContent(
-    token: string,
-    filePath: string,
-    branch = "main"
-): Promise<{ text: string; sha: string } | null> {
-    const url = `https://api.github.com/repos/${TARGET_REPO}/contents/${filePath}?ref=${branch}`;
-    const res = await fetch(url, {
-        headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/vnd.github.v3+json",
-        },
-    });
-
-    if (res.status === 404) {
-        return null;
-    }
-
-    if (!res.ok) {
-        throw new Error(`Failed to fetch ${filePath}: HTTP ${res.status}`);
-    }
-
-    const data = await res.json();
-    if (!data.content) {
-        return null;
-    }
-
-    const text = base64ToUtf8(data.content);
-    return { text, sha: data.sha };
+function encodeRepoPath(filePath: string): string {
+    return filePath.split("/").map(encodeURIComponent).join("/");
 }
 
 /**
@@ -80,12 +42,15 @@ export async function createBranch(
     baseBranch = "main"
 ): Promise<string> {
     // 1. Get SHA of base branch
-    const branchRes = await fetch(`https://api.github.com/repos/${TARGET_REPO}/branches/${baseBranch}`, {
-        headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/vnd.github.v3+json",
-        },
-    });
+    const branchRes = await fetch(
+        `https://api.github.com/repos/${TARGET_REPO}/branches/${encodeURIComponent(baseBranch)}`,
+        {
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/vnd.github.v3+json",
+            },
+        }
+    );
 
     if (!branchRes.ok) {
         const err = await branchRes.json().catch(() => ({}));
@@ -119,6 +84,24 @@ export async function createBranch(
 }
 
 /**
+ * Deletes a git branch ref (best-effort cleanup on partial PR failure).
+ */
+export async function deleteBranch(token: string, branchName: string): Promise<void> {
+    const url = `https://api.github.com/repos/${TARGET_REPO}/git/refs/heads/${encodeRepoPath(branchName)}`;
+    const res = await fetch(url, {
+        method: "DELETE",
+        headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/vnd.github.v3+json",
+        },
+    });
+    if (!res.ok && res.status !== 404) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(`Failed to delete branch '${branchName}': ${err.message || res.status}`);
+    }
+}
+
+/**
  * Commits a file (either text or base64 binary) to a branch.
  */
 export async function commitFile(
@@ -129,10 +112,11 @@ export async function commitFile(
     commitMessage: string,
     isBase64 = false
 ): Promise<GitHubFileCommitResult> {
+    const encodedPath = encodeRepoPath(filePath);
     // Check if file already exists on this branch to obtain SHA
     let existingSha: string | undefined;
     try {
-        const checkUrl = `https://api.github.com/repos/${TARGET_REPO}/contents/${filePath}?ref=${branch}`;
+        const checkUrl = `https://api.github.com/repos/${TARGET_REPO}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`;
         const checkRes = await fetch(checkUrl, {
             headers: {
                 Authorization: `Bearer ${token}`,
@@ -149,7 +133,7 @@ export async function commitFile(
 
     const encodedContent = isBase64 ? content : utf8ToBase64(content);
 
-    const putUrl = `https://api.github.com/repos/${TARGET_REPO}/contents/${filePath}`;
+    const putUrl = `https://api.github.com/repos/${TARGET_REPO}/contents/${encodedPath}`;
     const putRes = await fetch(putUrl, {
         method: "PUT",
         headers: {
@@ -182,7 +166,8 @@ export async function deleteFile(
     filePath: string,
     commitMessage: string
 ): Promise<void> {
-    const checkUrl = `https://api.github.com/repos/${TARGET_REPO}/contents/${filePath}?ref=${branch}`;
+    const encodedPath = encodeRepoPath(filePath);
+    const checkUrl = `https://api.github.com/repos/${TARGET_REPO}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`;
     const checkRes = await fetch(checkUrl, {
         headers: {
             Authorization: `Bearer ${token}`,
@@ -198,7 +183,7 @@ export async function deleteFile(
     const checkData = await checkRes.json();
     const sha = checkData.sha;
 
-    const delUrl = `https://api.github.com/repos/${TARGET_REPO}/contents/${filePath}`;
+    const delUrl = `https://api.github.com/repos/${TARGET_REPO}/contents/${encodedPath}`;
     const delRes = await fetch(delUrl, {
         method: "DELETE",
         headers: {

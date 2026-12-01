@@ -142,9 +142,11 @@ export default function MembersPage() {
                                                     Selected
                                                 </span>
                                             )}
-                                            <span className="text-xs text-gray-400">
-                                                {member.status === "alumni" ? `Alumni (${member.gradYear})` : `Class of ${member.gradYear}`}
-                                            </span>
+                                            {member.gradYear != null && (
+                                                <span className="text-xs text-gray-400">
+                                                    {member.status === "alumni" ? `Alumni (${member.gradYear})` : `Class of ${member.gradYear}`}
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
 
@@ -154,10 +156,9 @@ export default function MembersPage() {
                                             <div className="chamfer-thumb-outer w-24 h-24 sm:w-28 sm:h-28 flex-shrink-0">
                                                 <div className="chamfer-thumb-inner bg-[#222226]">
                                                     <Image
-                                                        src={member.image || "/branding/RR_Icon.png"}
+                                                        src={member.image}
                                                         alt={member.name}
                                                         fill
-                                                        priority={index < 3}
                                                         loading={index < 3 ? "eager" : "lazy"}
                                                         sizes="(max-width: 640px) 96px, 112px"
                                                         className="object-cover object-center"

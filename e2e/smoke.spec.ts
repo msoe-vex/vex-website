@@ -1,28 +1,80 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Website Smoke & Usability Test", () => {
-  test("compiles, boots, and serves primary pages with navigation", async ({ page }) => {
-    // 1. Home page loads without crashing
-    const homeRes = await page.goto("/home");
-    expect(homeRes?.status()).toBe(200);
-    await expect(page.locator("header")).toBeVisible();
+  test("compiles, boots, and serves primary pages with navigation and filters", async ({ page }) => {
+    const pageErrors: string[] = [];
+    const hydrationErrors: string[] = [];
 
-    // 2. Main navigation routes load cleanly (HTTP 200)
-    for (const route of ["/projects", "/members", "/events", "/dashboard"]) {
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") {
+        const text = msg.text();
+        if (/hydration|did not match|server-rendered/i.test(text)) {
+          hydrationErrors.push(text);
+        }
+      }
+    });
+
+    // 1. Root path renders homepage cleanly (not an error page)
+    const rootRes = await page.goto("/");
+    expect(rootRes?.ok()).toBeTruthy();
+    await expect(page.locator("header")).toBeVisible();
+    await expect(page.locator("main")).toBeVisible();
+    await expect(page.getByText(/Application error|This page could not be found/i)).toHaveCount(0);
+
+    // 2. Main navigation routes load cleanly
+    for (const route of ["/home", "/events", "/members", "/projects", "/dashboard"]) {
       const res = await page.goto(route);
       expect(res?.status()).toBe(200);
       await expect(page.locator("header")).toBeVisible();
+      await expect(page.locator("main")).toBeVisible();
     }
 
-    // 3. Archive deep links synchronize selection and navigation
-    await page.goto("/projects#select#high-stakes-15");
-    await expect(page.locator("#high-stakes-15").locator("..")).toHaveClass(/selected/);
-
-    // 4. Navigation interaction works
+    // 3. Unconditional navigation from home to /projects via header link
+    await page.goto("/home");
     const projectsLink = page.locator('header a[href*="/projects"]').first();
-    if (await projectsLink.isVisible()) {
-      await projectsLink.click();
-      await expect(page).toHaveURL(/.*projects/);
-    }
+    await expect(projectsLink).toBeVisible();
+    await projectsLink.click();
+    await expect(page).toHaveURL(/\/projects\/?$/);
+
+    // 4. Exercise /projects season filter buttons
+    const projectCards = page.locator("main article[id]");
+    const totalProjects = await projectCards.count();
+    expect(totalProjects).toBeGreaterThan(0);
+
+    const projectFilterButtons = page.locator("main button");
+    expect(await projectFilterButtons.count()).toBeGreaterThan(1);
+    await projectFilterButtons.nth(1).click();
+    await expect(projectCards.first()).toBeVisible();
+    await projectFilterButtons.first().click();
+    await expect(projectCards).toHaveCount(totalProjects);
+
+    // 5. Dynamic project archive deep-link selection
+    const firstProjectId = await projectCards.first().getAttribute("id");
+    expect(firstProjectId).toBeTruthy();
+    await page.goto(`/projects#select#${encodeURIComponent(firstProjectId!)}`);
+    await expect(page.locator(`#${firstProjectId}`).locator("..")).toHaveClass(/selected/);
+
+    // 6. Malformed hash selection does not crash the page
+    await page.goto("/projects#select#%");
+    await expect(page.locator("header")).toBeVisible();
+    await expect(projectCards.first()).toBeVisible();
+
+    // 7. Exercise /members subsystem and status filter buttons
+    await page.goto("/members");
+    const memberCards = page.locator("main .chamfer-card-inner[id]");
+    const totalMembers = await memberCards.count();
+    expect(totalMembers).toBeGreaterThan(0);
+
+    await page.getByRole("button", { name: /^controls$/i }).click();
+    await expect(memberCards.first()).toBeVisible();
+    await page.getByRole("button", { name: /^active$/i }).click();
+    await expect(memberCards.first()).toBeVisible();
+    await page.getByRole("button", { name: /^all$/i }).first().click();
+    await page.getByRole("button", { name: /^all$/i }).nth(1).click();
+    await expect(memberCards).toHaveCount(totalMembers);
+
+    expect(pageErrors).toEqual([]);
+    expect(hydrationErrors).toEqual([]);
   });
 });

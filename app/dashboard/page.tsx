@@ -24,7 +24,9 @@ import {
     exchangeOAuthCode,
     AuthStatus,
     TARGET_ORG,
+    OAUTH_STATE_KEY,
 } from "./auth/githubAuth";
+import { getAssetWebPath } from "@/app/util/assetPolicy";
 
 import DashboardHeader from "./components/DashboardHeader";
 import AuthGate from "./components/AuthGate";
@@ -114,14 +116,32 @@ export default function DashboardPage() {
         const checkAuth = async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const code = urlParams.get("code");
+            const returnedState = urlParams.get("state");
             if (code) {
-                // Clear code parameter from URL
+                // Clear code & state parameters from URL
                 window.history.replaceState({}, document.title, window.location.pathname);
+
+                const expectedState = sessionStorage.getItem(OAUTH_STATE_KEY);
+                sessionStorage.removeItem(OAUTH_STATE_KEY);
+                if (!expectedState || !returnedState || returnedState !== expectedState) {
+                    setAuth({
+                        isAuthenticated: false,
+                        isAuthorized: false,
+                        user: null,
+                        orgName: TARGET_ORG,
+                        error: "OAuth state mismatch. Please try signing in again.",
+                        loading: false,
+                    });
+                    return;
+                }
+
                 try {
                     const receivedToken = await exchangeOAuthCode(code);
-                    saveStoredToken(receivedToken);
-                    setToken(receivedToken);
                     const res = await verifyGitHubAuth(receivedToken);
+                    if (res.isAuthenticated && res.isAuthorized) {
+                        saveStoredToken(receivedToken);
+                        setToken(receivedToken);
+                    }
                     setAuth({ ...res, loading: false });
                 } catch (err: unknown) {
                     // Graceful fallback: If a concurrent request or prior exchange already saved a valid token
@@ -134,6 +154,7 @@ export default function DashboardPage() {
                                 setAuth({ ...res, loading: false });
                                 return;
                             }
+                            clearStoredToken();
                         } catch {
                             // Fall through to error
                         }
@@ -153,8 +174,12 @@ export default function DashboardPage() {
 
             const stored = getStoredToken();
             if (stored) {
-                setToken(stored);
                 const res = await verifyGitHubAuth(stored);
+                if (!res.isAuthenticated) {
+                    clearStoredToken();
+                } else {
+                    setToken(stored);
+                }
                 setAuth({ ...res, loading: false });
             } else {
                 setAuth((prev) => ({ ...prev, loading: false }));
@@ -294,20 +319,28 @@ export default function DashboardPage() {
             const inDonors = donors.some(
                 (d) =>
                     d.img === webPath ||
-                    `/assets/donors/${d.img}` === webPath ||
-                    `/donors/${d.img}` === webPath ||
-                    d.img === webPath.replace(/^\/assets\/donors\//, "").replace(/^\/donors\//, "")
+                    getAssetWebPath("assets/donors", d.img) === webPath ||
+                    d.img === webPath.replace(/^\/assets\/donors\//, "")
             );
-            const inFeatures = features.some(
-                (f) =>
-                    u.targetPath === `public/assets/features/${f}` ||
-                    webPath === `/assets/features/${f}`
-            );
+            const inFeatures = features.some((f) => {
+                const featureWebPath = getAssetWebPath("assets/features", f);
+                return u.targetPath === `public${featureWebPath}` || webPath === featureWebPath;
+            });
             return inMembers || inProjects || inDonors || inFeatures;
         });
     }, [pendingUploads, members, projects, donors, features]);
 
     const totalModifiedCount = pendingChanges.length + activeUploads.length + pendingDeletes.length;
+
+    useEffect(() => {
+        if (totalModifiedCount <= 0) return;
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = "";
+        };
+        window.addEventListener("beforeunload", handleBeforeUnload);
+        return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+    }, [totalModifiedCount]);
 
     const handlePrSuccess = () => {
         // Reset diff baselines to current edited values so user can make another PR immediately
@@ -346,14 +379,14 @@ export default function DashboardPage() {
     // If not hydrated on client yet or loading initial auth
     if (!isClient || auth.loading) {
         return (
-            <div className="min-h-screen bg-[#0d0d0d] flex items-center justify-center text-white">
+            <main className="min-h-screen bg-[#0d0d0d] flex items-center justify-center text-white">
                 <div className="flex flex-col items-center gap-3">
                     <span className="animate-spin inline-block w-8 h-8 border-4 border-[#c5050c] border-t-transparent rounded-full" />
                     <span className="text-xs uppercase font-bold tracking-widest text-gray-400">
                         Checking Organization Access...
                     </span>
                 </div>
-            </div>
+            </main>
         );
     }
 
@@ -419,6 +452,7 @@ export default function DashboardPage() {
                 {activeTab === "members" && (
                     <MembersEditor
                         members={members}
+                        pendingUploads={pendingUploads}
                         onChange={(updated, upload) => {
                             setMembers(updated);
                             recordUpload(upload);
@@ -429,6 +463,7 @@ export default function DashboardPage() {
                 {activeTab === "projects" && (
                     <ProjectsEditor
                         projects={projects}
+                        pendingUploads={pendingUploads}
                         onChange={(updated, upload) => {
                             setProjects(updated);
                             recordUpload(upload);
@@ -445,21 +480,29 @@ export default function DashboardPage() {
                             if (!features.includes(filename)) {
                                 setFeatures((prev) => [...prev, filename]);
                             }
-                            setPendingDeletes((prev) => prev.filter((p) => p !== `public/assets/features/${filename}`));
+                            const featurePath = `public${getAssetWebPath("assets/features", filename)}`;
+                            setPendingDeletes((prev) => prev.filter((p) => p !== featurePath));
                             recordUpload(upload);
                         }}
                         onRemoveImage={(filename) => {
                             setFeatures((prev) => prev.filter((f) => f !== filename));
-                            const deletePath = `public/assets/features/${filename}`;
-                            if (!pendingDeletes.includes(deletePath)) {
-                                setPendingDeletes((prev) => [...prev, deletePath]);
+                            const deletePath = `public${getAssetWebPath("assets/features", filename)}`;
+                            if (baselineFeatures.includes(filename)) {
+                                setPendingDeletes((prev) =>
+                                    prev.includes(deletePath) ? prev : [...prev, deletePath]
+                                );
+                            } else {
+                                setPendingUploads((prev) =>
+                                    prev.filter((u) => u.targetPath !== deletePath)
+                                );
                             }
                         }}
                         onRestoreImage={(filename) => {
                             if (!features.includes(filename)) {
                                 setFeatures((prev) => [...prev, filename]);
                             }
-                            setPendingDeletes((prev) => prev.filter((p) => p !== `public/assets/features/${filename}`));
+                            const deletePath = `public${getAssetWebPath("assets/features", filename)}`;
+                            setPendingDeletes((prev) => prev.filter((p) => p !== deletePath));
                         }}
                     />
                 )}
@@ -485,6 +528,7 @@ export default function DashboardPage() {
                 {activeTab === "donors" && (
                     <DonorsEditor
                         donors={donors}
+                        pendingUploads={pendingUploads}
                         onChange={(updated, upload) => {
                             setDonors(updated);
                             recordUpload(upload);
@@ -504,7 +548,6 @@ export default function DashboardPage() {
             {isReviewOpen && (
                 <DiffReviewModal
                     key={`diff-review-modal-${prSessionId}`}
-                    isOpen={isReviewOpen}
                     onClose={() => setIsReviewOpen(false)}
                     token={token}
                     pendingChanges={pendingChanges}

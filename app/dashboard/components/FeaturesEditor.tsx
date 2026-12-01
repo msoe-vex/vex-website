@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import Image from "next/image";
 import type { PendingUpload } from "./ImageUploader";
 import { compressClientImage } from "../util/compressClientImage";
+import { getAssetPolicy, getAssetWebPath } from "@/app/util/assetPolicy";
 
 interface FeaturesEditorProps {
     features: string[];
@@ -13,6 +14,9 @@ interface FeaturesEditorProps {
     onRemoveImage: (filename: string) => void;
     onRestoreImage: (filename: string) => void;
 }
+
+const FEATURES_DIR = "assets/features" as const;
+const FEATURES_PUBLIC_PREFIX = `public/${FEATURES_DIR}/`;
 
 export default function FeaturesEditor({
     features,
@@ -26,29 +30,53 @@ export default function FeaturesEditor({
     const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
+    const deletedFeatureNames = pendingDeletes
+        .filter((p) => p.startsWith(FEATURES_PUBLIC_PREFIX))
+        .map((p) => p.slice(FEATURES_PUBLIC_PREFIX.length));
+    const pendingDeleteSet = new Set(deletedFeatureNames);
+
+    const displayedFeatures = [
+        ...features,
+        ...deletedFeatureNames.filter((f) => !features.includes(f)),
+    ];
+
+    const activeSelectedFeature =
+        selectedFeature && displayedFeatures.includes(selectedFeature)
+            ? selectedFeature
+            : displayedFeatures[0] || null;
+
     // Build map of preview urls for newly uploaded features
     const uploadPreviewMap = new Map<string, string>();
     for (const u of pendingUploads) {
-        if (u.targetPath.startsWith("public/assets/features/")) {
-            const fname = u.targetPath.replace("public/assets/features/", "");
+        if (u.targetPath.startsWith(FEATURES_PUBLIC_PREFIX)) {
+            const fname = u.targetPath.slice(FEATURES_PUBLIC_PREFIX.length);
             uploadPreviewMap.set(fname, u.previewUrl);
         }
     }
 
     const handleFile = async (file: File) => {
-        if (!file.type.startsWith("image/")) {
-            alert("Please select an image file (PNG, JPG, WebP).");
+        const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+        if (!allowedTypes.has(file.type)) {
+            alert("Please select a PNG, JPG, or WebP image.");
             return;
         }
 
-        try {
-            // Compress hero background to max 1920px width/height and 82% quality
-            const compressed = await compressClientImage(file, 1920, 0.82);
+        const policy = getAssetPolicy(FEATURES_DIR);
 
-            // Clean filename and ensure extension
-            const rawName = file.name.toLowerCase().replace(/\.[^/.]+$/, "").replace(/[^a-z0-9_-]/g, "-");
-            const filename = `${rawName}.${compressed.extension}`;
-            const targetPath = `public/assets/features/${filename}`;
+        try {
+            const compressed = await compressClientImage(file, policy.maxDimension, policy.quality);
+
+            // Clean filename, ensure extension, and avoid colliding with existing or pending-deleted filenames
+            const rawName =
+                file.name.toLowerCase().replace(/\.[^/.]+$/, "").replace(/[^a-z0-9_-]/g, "-") || "feature";
+            const existingNames = new Set([...features, ...deletedFeatureNames]);
+            let filename = `${rawName}.${compressed.extension}`;
+            if (existingNames.has(filename)) {
+                filename = `${rawName}-${crypto.randomUUID().slice(0, 6)}.${compressed.extension}`;
+            }
+
+            const webPath = getAssetWebPath(FEATURES_DIR, filename);
+            const targetPath = `public${webPath}`;
 
             onAddImage(filename, {
                 targetPath,
@@ -63,7 +91,7 @@ export default function FeaturesEditor({
             }
         } catch (err) {
             console.error("Hero image processing error", err);
-            alert("Failed to process image file.");
+            alert(err instanceof Error ? err.message : "Failed to process image file.");
         }
     };
 
@@ -79,7 +107,7 @@ export default function FeaturesEditor({
         if (uploadPreviewMap.has(filename)) {
             return uploadPreviewMap.get(filename)!;
         }
-        return `/assets/features/${filename}`;
+        return getAssetWebPath(FEATURES_DIR, filename);
     };
 
     return (
@@ -163,9 +191,9 @@ export default function FeaturesEditor({
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[640px] overflow-y-auto pr-1">
-                        {features.map((filename) => {
-                            const isSelected = selectedFeature === filename;
-                            const isPendingDelete = pendingDeletes.includes(filename);
+                        {displayedFeatures.map((filename) => {
+                            const isSelected = activeSelectedFeature === filename;
+                            const isPendingDelete = pendingDeleteSet.has(filename);
                             const isNewUpload = uploadPreviewMap.has(filename);
                             const previewSrc = getPreviewUrl(filename);
 
@@ -220,33 +248,33 @@ export default function FeaturesEditor({
                         Feature Details & Controls
                     </span>
 
-                    {selectedFeature ? (
+                    {activeSelectedFeature ? (
                         <div className="flex flex-col gap-4">
                             <div className="relative aspect-video w-full rounded overflow-hidden border border-[#333] bg-black">
                                 <Image
-                                    src={getPreviewUrl(selectedFeature)}
-                                    alt={selectedFeature}
+                                    src={getPreviewUrl(activeSelectedFeature)}
+                                    alt={activeSelectedFeature}
                                     fill
                                     sizes="350px"
                                     className="object-contain"
-                                    unoptimized={getPreviewUrl(selectedFeature).startsWith("data:")}
+                                    unoptimized={getPreviewUrl(activeSelectedFeature).startsWith("data:")}
                                 />
                             </div>
 
                             <div className="flex flex-col gap-1 bg-black/30 p-3 border border-[#2b2b2b]">
                                 <span className="text-[10px] uppercase font-bold text-gray-500">File Name</span>
-                                <span className="text-xs font-mono text-gray-200 break-all">{selectedFeature}</span>
+                                <span className="text-xs font-mono text-gray-200 break-all">{activeSelectedFeature}</span>
                                 <span className="text-[10px] uppercase font-bold text-gray-500 mt-2">Storage Path</span>
                                 <span className="text-[11px] font-mono text-gray-400 break-all">
-                                    public/assets/features/{selectedFeature}
+                                    {FEATURES_PUBLIC_PREFIX}{activeSelectedFeature}
                                 </span>
                             </div>
 
                             {/* Action Buttons */}
                             <div className="flex flex-col gap-2 pt-2">
-                                {pendingDeletes.includes(selectedFeature) ? (
+                                {pendingDeleteSet.has(activeSelectedFeature) ? (
                                     <button
-                                        onClick={() => onRestoreImage(selectedFeature)}
+                                        onClick={() => onRestoreImage(activeSelectedFeature)}
                                         className="w-full bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold py-2 uppercase tracking-wider cursor-pointer transition-colors"
                                     >
                                         Undo Removal
@@ -258,8 +286,8 @@ export default function FeaturesEditor({
                                                 alert("You must keep at least 1 hero feature image.");
                                                 return;
                                             }
-                                            if (confirm(`Remove "${selectedFeature}" from the hero feature rotation?`)) {
-                                                onRemoveImage(selectedFeature);
+                                            if (confirm(`Remove "${activeSelectedFeature}" from the hero feature rotation?`)) {
+                                                onRemoveImage(activeSelectedFeature);
                                             }
                                         }}
                                         className="w-full bg-red-900/60 hover:bg-red-700 text-red-200 hover:text-white border border-red-800 text-xs font-bold py-2 uppercase tracking-wider cursor-pointer transition-colors"
@@ -269,7 +297,7 @@ export default function FeaturesEditor({
                                 )}
 
                                 <a
-                                    href={getPreviewUrl(selectedFeature)}
+                                    href={getPreviewUrl(activeSelectedFeature)}
                                     target="_blank"
                                     rel="noreferrer"
                                     className="btn-secondary w-full text-center py-2"

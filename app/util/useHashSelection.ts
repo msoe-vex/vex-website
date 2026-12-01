@@ -2,26 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export interface ArchiveNavigationOptions {
-    onSelect?: (targetId: string) => void;
-    scrollDelayMs?: number;
-}
-
-export function useHashSelection(onSelectOrOptions?: ((targetId: string) => void) | ArchiveNavigationOptions): string | null {
+export function useHashSelection(onSelect?: (targetId: string) => void): string | null {
     const [highlightedId, setHighlightedId] = useState<string | null>(null);
-    const callbackRef = useRef(onSelectOrOptions);
+    const callbackRef = useRef(onSelect);
 
     useEffect(() => {
-        callbackRef.current = onSelectOrOptions;
-    }, [onSelectOrOptions]);
+        callbackRef.current = onSelect;
+    }, [onSelect]);
 
     useEffect(() => {
         let frame = 0;
         let timer = 0;
-
-        const options = typeof callbackRef.current === "function"
-            ? { onSelect: callbackRef.current }
-            : callbackRef.current ?? {};
 
         const handleHash = () => {
             const hash = window.location.hash;
@@ -30,18 +21,23 @@ export function useHashSelection(onSelectOrOptions?: ((targetId: string) => void
                 return;
             }
 
-            const targetId = decodeURIComponent(hash.slice("#select#".length));
+            let targetId: string;
+            try {
+                targetId = decodeURIComponent(hash.slice("#select#".length));
+            } catch {
+                return;
+            }
             if (!targetId) return;
 
             setHighlightedId(targetId);
-            options.onSelect?.(targetId);
+            callbackRef.current?.(targetId);
 
             window.clearTimeout(timer);
             timer = window.setTimeout(() => {
                 frame = window.requestAnimationFrame(() => {
                     document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "center" });
                 });
-            }, options.scrollDelayMs ?? 100);
+            }, 100);
         };
 
         handleHash();
@@ -55,6 +51,4 @@ export function useHashSelection(onSelectOrOptions?: ((targetId: string) => void
 
     return highlightedId;
 }
-
-export default useHashSelection;
 

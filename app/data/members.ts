@@ -117,7 +117,7 @@ export const members: Member[] = [
         status: "active",
         gradYear: 2029,
         major: "Electrical Engineering",
-        image: "/branding/RR_Icon.png",
+        image: "/assets/members/davi-facchini.jpg",
         contributions: "Designed Robots"
     },
 {
