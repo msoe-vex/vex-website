@@ -1,5 +1,6 @@
 import { recurringEvents, DEFAULT_LOCATION } from "./events";
 import locales from "./locales";
+import { format24HourTime } from "@/app/util/dataHelpers";
 
 /**
  * Centralized SEO configurations, structured JSON-LD schemas, and crawl metadata.
@@ -124,26 +125,6 @@ export function getOrganizationSchema() {
     };
 }
 
-function to24HourTime(raw: string): string | null {
-    const match = raw.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
-    if (!match) return null;
-    let hours = Number(match[1]);
-    const minutes = Number(match[2]);
-    const meridiem = match[3]?.toUpperCase();
-    if (minutes < 0 || minutes > 59) return null;
-    if (meridiem) {
-        if (hours < 1 || hours > 12) return null;
-        if (meridiem === "AM") {
-            hours = hours === 12 ? 0 : hours;
-        } else {
-            hours = hours === 12 ? 12 : hours + 12;
-        }
-    } else if (hours < 0 || hours > 23) {
-        return null;
-    }
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-}
-
 /**
  * Generates JSON-LD schema for weekly recurring team meetings and events
  */
@@ -153,8 +134,8 @@ export function getEventsSchema(events = recurringEvents) {
         "@type": "ItemList",
         itemListElement: events.map((event, index) => {
             const [startRaw = "", endRaw = ""] = event.time.split(/\s*-\s*/);
-            const startTime = to24HourTime(startRaw) ?? "18:00";
-            const endTime = to24HourTime(endRaw) ?? startTime;
+            const startTime = format24HourTime(startRaw) ?? "18:00";
+            const endTime = format24HourTime(endRaw) ?? startTime;
 
             return {
                 "@type": "Event",

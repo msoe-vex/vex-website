@@ -12,17 +12,12 @@ async function generateFeatures() {
         )
         .sort();
 
-    const output = `const features: string[] = ${JSON.stringify(files)};
-
-export default features;
-`;
-
     fs.writeFileSync(
-        path.join(process.cwd(), "app/data/features.ts"),
-        output
+        path.join(process.cwd(), "app/data/features.json"),
+        JSON.stringify(files, null, 4) + "\n"
     );
 
-    console.log(`Generated ${files.length} features in app/data/features.ts`);
+    console.log(`Generated ${files.length} features in app/data/features.json`);
 }
 
 export default generateFeatures;

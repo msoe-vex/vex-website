@@ -39,7 +39,7 @@ async function optimizeImageFile(filePath: string, rule: CompressionRule): Promi
 
         const originalStats = fs.statSync(filePath);
         const originalBuffer = fs.readFileSync(filePath);
-        const image = sharp(originalBuffer).rotate(); // Auto-rotate based on EXIF orientation tag
+        const image = sharp(originalBuffer);
         const metadata = await image.metadata();
 
         if (!metadata.width || !metadata.height) {
@@ -54,7 +54,7 @@ async function optimizeImageFile(filePath: string, rule: CompressionRule): Promi
             return false;
         }
 
-        let pipeline = sharp(originalBuffer)
+        let pipeline = image
             .rotate() // Explicitly auto-rotates based on EXIF orientation tag so pixels match displayed orientation
             .resize({
                 width: rule.maxWidth,

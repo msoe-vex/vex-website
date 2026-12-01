@@ -1,13 +1,6 @@
 "use client";
 
-import {
-    useState,
-    useEffect,
-    useMemo,
-    useCallback,
-    useRef,
-    useSyncExternalStore,
-} from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 import initialMembers, { Member } from "@/app/data/members";
 import initialProjects, { Project } from "@/app/data/projects";
 import { recurringEvents as initRecurring, customEvents as initCustom, RecurringEvent, CustomEvent } from "@/app/data/events";
@@ -40,98 +33,170 @@ import FeaturesEditor from "./components/FeaturesEditor";
 import DiffReviewModal, { PendingFileChange } from "./components/DiffReviewModal";
 import type { PendingUpload } from "./components/ImageUploader";
 
-import {
-    generateMembersTs,
-    generateProjectsTs,
-    generateEventsTs,
-    generateAnnouncementsTs,
-    generateDonorsTs,
-    generateLocalesTs,
-    generateFeaturesTs,
-} from "./generators/codeGenerators";
-
 const emptySubscribe = () => () => {};
-
-function useIsClient() {
-    return useSyncExternalStore(
-        emptySubscribe,
-        () => true,
-        () => false
-    );
-}
+const useIsClient = () => useSyncExternalStore(emptySubscribe, () => true, () => false);
 
 type DashboardTab = "members" | "projects" | "events" | "announcements" | "donors" | "locales" | "features";
+
+interface SiteData {
+    members: Member[];
+    projects: Project[];
+    recurringEvents: RecurringEvent[];
+    customEvents: CustomEvent[];
+    showBanner: boolean;
+    donors: Donor[];
+    locales: typeof rawLocales;
+    features: string[];
+}
+
+const INITIAL_SITE_DATA: SiteData = {
+    members: initialMembers,
+    projects: initialProjects,
+    recurringEvents: initRecurring,
+    customEvents: initCustom,
+    showBanner: initAnnouncement.show,
+    donors: initialDonors,
+    locales: initialLocales,
+    features: initialFeatures,
+};
+
+const UNAUTH_STATE: AuthStatus = {
+    isAuthenticated: false,
+    isAuthorized: false,
+    user: null,
+    orgName: TARGET_ORG,
+    loading: false,
+};
+
+const toJson = (value: unknown) => `${JSON.stringify(value, null, 4)}\n`;
+
+const DATA_FILE_CONFIGS: {
+    filePath: string;
+    isDirty: (data: SiteData, baseline: SiteData) => boolean;
+    describe: (data: SiteData) => string;
+    serialize: (data: SiteData) => string;
+}[] = [
+    {
+        filePath: "app/data/members.json",
+        isDirty: (d, b) => JSON.stringify(d.members) !== JSON.stringify(b.members),
+        describe: (d) => `Updated team roster (${d.members.length} members)`,
+        serialize: (d) =>
+            toJson(
+                d.members.map((m) => ({
+                    id: m.id,
+                    name: m.name,
+                    role: m.role,
+                    subsystems: m.subsystems,
+                    status: m.status,
+                    ...(m.gradYear !== undefined && !Number.isNaN(m.gradYear) ? { gradYear: m.gradYear } : {}),
+                    ...(m.major ? { major: m.major } : {}),
+                    ...(m.image ? { image: m.image } : {}),
+                    ...(m.github ? { github: m.github } : {}),
+                    ...(m.linkedin ? { linkedin: m.linkedin } : {}),
+                    ...(m.contributions ? { contributions: m.contributions } : {}),
+                }))
+            ),
+    },
+    {
+        filePath: "app/data/projects.json",
+        isDirty: (d, b) => JSON.stringify(d.projects) !== JSON.stringify(b.projects),
+        describe: (d) => `Updated robot catalog (${d.projects.length} projects)`,
+        serialize: (d) =>
+            toJson(
+                d.projects.map((p) => ({
+                    id: p.id,
+                    title: p.title,
+                    season: p.season,
+                    orderIndex: p.orderIndex,
+                    description: p.description,
+                    ...(p.image ? { image: p.image } : {}),
+                    ...(p.githubUrl ? { githubUrl: p.githubUrl } : {}),
+                    ...(p.awards && p.awards.length > 0 ? { awards: p.awards } : {}),
+                    ...(p.highlights && p.highlights.length > 0 ? { highlights: p.highlights } : {}),
+                }))
+            ),
+    },
+    {
+        filePath: "app/data/events.json",
+        isDirty: (d, b) =>
+            JSON.stringify(d.recurringEvents) !== JSON.stringify(b.recurringEvents) ||
+            JSON.stringify(d.customEvents) !== JSON.stringify(b.customEvents),
+        describe: (d) => `Updated events & meetings (${d.recurringEvents.length} recurring, ${d.customEvents.length} custom)`,
+        serialize: (d) => toJson({ recurringEvents: d.recurringEvents, customEvents: d.customEvents }),
+    },
+    {
+        filePath: "app/data/announcements.json",
+        isDirty: (d, b) => d.showBanner !== b.showBanner,
+        describe: (d) => `Updated meeting banner visibility (show: ${d.showBanner})`,
+        serialize: (d) => toJson({ show: d.showBanner }),
+    },
+    {
+        filePath: "app/data/donors.json",
+        isDirty: (d, b) => JSON.stringify(d.donors) !== JSON.stringify(b.donors),
+        describe: (d) => `Updated donors (${d.donors.length} donors)`,
+        serialize: (d) => toJson(d.donors),
+    },
+    {
+        filePath: "app/data/locales.json",
+        isDirty: (d, b) => JSON.stringify(d.locales) !== JSON.stringify(b.locales),
+        describe: () => "Updated site copy and mission texts",
+        serialize: (d) => toJson(d.locales),
+    },
+    {
+        filePath: "app/data/features.json",
+        isDirty: (d, b) => JSON.stringify(d.features) !== JSON.stringify(b.features),
+        describe: (d) => `Updated homepage hero feature photos (${d.features.length} images)`,
+        serialize: (d) => toJson([...d.features].sort()),
+    },
+];
 
 export default function DashboardPage() {
     const isClient = useIsClient();
 
-    // Auth State
-    const [auth, setAuth] = useState<AuthStatus>({
-        isAuthenticated: false,
-        isAuthorized: false,
-        user: null,
-        orgName: TARGET_ORG,
-        loading: true,
-    });
+    const [auth, setAuth] = useState<AuthStatus>({ ...UNAUTH_STATE, loading: true });
     const [token, setToken] = useState<string>("");
-
-    // Active Tab
     const [activeTab, setActiveTab] = useState<DashboardTab>("members");
 
-    // Content State
-    const [members, setMembers] = useState<Member[]>(initialMembers);
-    const [projects, setProjects] = useState<Project[]>(initialProjects);
-    const [recurringEvents, setRecurringEvents] = useState<RecurringEvent[]>(initRecurring);
-    const [customEvents, setCustomEvents] = useState<CustomEvent[]>(initCustom);
-    const [showBanner, setShowBanner] = useState<boolean>(initAnnouncement.show);
-    const [donors, setDonors] = useState<Donor[]>(initialDonors);
-    const [locales, setLocales] = useState<typeof rawLocales>(initialLocales);
-    const [features, setFeatures] = useState<string[]>(initialFeatures);
+    const [data, setData] = useState<SiteData>(() => structuredClone(INITIAL_SITE_DATA));
+    const [baseline, setBaseline] = useState<SiteData>(() => structuredClone(INITIAL_SITE_DATA));
 
-    // Dynamic Baseline State (updated after PR creation to allow successive PRs)
-    const [baselineMembers, setBaselineMembers] = useState<Member[]>(initialMembers);
-    const [baselineProjects, setBaselineProjects] = useState<Project[]>(initialProjects);
-    const [baselineRecurring, setBaselineRecurring] = useState<RecurringEvent[]>(initRecurring);
-    const [baselineCustom, setBaselineCustom] = useState<CustomEvent[]>(initCustom);
-    const [baselineBanner, setBaselineBanner] = useState<boolean>(initAnnouncement.show);
-    const [baselineDonors, setBaselineDonors] = useState<Donor[]>(initialDonors);
-    const [baselineLocales, setBaselineLocales] = useState<typeof rawLocales>(initialLocales);
-    const [baselineFeatures, setBaselineFeatures] = useState<string[]>(initialFeatures);
-
-    // Media Uploads & Deletions
     const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
     const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
 
-    // Review Modal Session
     const [isReviewOpen, setIsReviewOpen] = useState(false);
     const [prSessionId, setPrSessionId] = useState(0);
     const [discardCounter, setDiscardCounter] = useState(0);
     const authCheckInitiated = useRef(false);
 
-    // Initial Auth Check & OAuth Code Callback
     useEffect(() => {
         if (authCheckInitiated.current) return;
         authCheckInitiated.current = true;
+
+        const verifyStoredToken = async (): Promise<boolean> => {
+            const stored = getStoredToken();
+            if (!stored) return false;
+            const res = await verifyGitHubAuth(stored);
+            if (!res.isAuthenticated) {
+                clearStoredToken();
+                return false;
+            }
+            setToken(stored);
+            setAuth({ ...res, loading: false });
+            return true;
+        };
 
         const checkAuth = async () => {
             const urlParams = new URLSearchParams(window.location.search);
             const code = urlParams.get("code");
             const returnedState = urlParams.get("state");
-            if (code) {
-                // Clear code & state parameters from URL
-                window.history.replaceState({}, document.title, window.location.pathname);
 
+            if (code) {
+                window.history.replaceState({}, document.title, window.location.pathname);
                 const expectedState = sessionStorage.getItem(OAUTH_STATE_KEY);
                 sessionStorage.removeItem(OAUTH_STATE_KEY);
+
                 if (!expectedState || !returnedState || returnedState !== expectedState) {
-                    setAuth({
-                        isAuthenticated: false,
-                        isAuthorized: false,
-                        user: null,
-                        orgName: TARGET_ORG,
-                        error: "OAuth state mismatch. Please try signing in again.",
-                        loading: false,
-                    });
+                    setAuth({ ...UNAUTH_STATE, error: "OAuth state mismatch. Please try signing in again." });
                     return;
                 }
 
@@ -144,44 +209,16 @@ export default function DashboardPage() {
                     }
                     setAuth({ ...res, loading: false });
                 } catch (err: unknown) {
-                    // Graceful fallback: If a concurrent request or prior exchange already saved a valid token
-                    const stored = getStoredToken();
-                    if (stored) {
-                        try {
-                            const res = await verifyGitHubAuth(stored);
-                            if (res.isAuthenticated) {
-                                setToken(stored);
-                                setAuth({ ...res, loading: false });
-                                return;
-                            }
-                            clearStoredToken();
-                        } catch {
-                            // Fall through to error
-                        }
-                    }
-
+                    if (await verifyStoredToken().catch(() => false)) return;
                     setAuth({
-                        isAuthenticated: false,
-                        isAuthorized: false,
-                        user: null,
-                        orgName: TARGET_ORG,
+                        ...UNAUTH_STATE,
                         error: err instanceof Error ? err.message : "GitHub OAuth failed",
-                        loading: false,
                     });
                 }
                 return;
             }
 
-            const stored = getStoredToken();
-            if (stored) {
-                const res = await verifyGitHubAuth(stored);
-                if (!res.isAuthenticated) {
-                    clearStoredToken();
-                } else {
-                    setToken(stored);
-                }
-                setAuth({ ...res, loading: false });
-            } else {
+            if (!(await verifyStoredToken())) {
                 setAuth((prev) => ({ ...prev, loading: false }));
             }
         };
@@ -202,135 +239,49 @@ export default function DashboardPage() {
     const handleSignOut = () => {
         clearStoredToken();
         setToken("");
-        setAuth({
-            isAuthenticated: false,
-            isAuthorized: false,
-            user: null,
-            orgName: TARGET_ORG,
-            loading: false,
-        });
+        setAuth(UNAUTH_STATE);
     };
 
-    // Track Image Uploads
     const recordUpload = useCallback((upload?: PendingUpload) => {
         if (!upload) return;
-        setPendingUploads((prev) => {
-            const filtered = prev.filter((u) => u.targetPath !== upload.targetPath);
-            return [...filtered, upload];
-        });
+        setPendingUploads((prev) => [...prev.filter((u) => u.targetPath !== upload.targetPath), upload]);
     }, []);
 
-    // Change Detection & File Changes
+    const dirtyConfigs = useMemo(
+        () => DATA_FILE_CONFIGS.filter((cfg) => cfg.isDirty(data, baseline)),
+        [data, baseline]
+    );
+
     const pendingChanges = useMemo<PendingFileChange[]>(() => {
-        const changes: PendingFileChange[] = [];
+        if (!isReviewOpen) return [];
+        return dirtyConfigs.map((cfg) => ({
+            filePath: cfg.filePath,
+            description: cfg.describe(data),
+            generatedContent: cfg.serialize(data),
+        }));
+    }, [isReviewOpen, dirtyConfigs, data]);
 
-        // 1. Members
-        if (JSON.stringify(members) !== JSON.stringify(baselineMembers)) {
-            changes.push({
-                filePath: "app/data/members.ts",
-                description: `Updated team roster (${members.length} members)`,
-                generatedContent: generateMembersTs(members),
-            });
-        }
-
-        // 2. Projects
-        if (JSON.stringify(projects) !== JSON.stringify(baselineProjects)) {
-            changes.push({
-                filePath: "app/data/projects.ts",
-                description: `Updated robot catalog (${projects.length} projects)`,
-                generatedContent: generateProjectsTs(projects),
-            });
-        }
-
-        // 3. Events
-        if (
-            JSON.stringify(recurringEvents) !== JSON.stringify(baselineRecurring) ||
-            JSON.stringify(customEvents) !== JSON.stringify(baselineCustom)
-        ) {
-            changes.push({
-                filePath: "app/data/events.ts",
-                description: `Updated events & meetings (${recurringEvents.length} recurring, ${customEvents.length} custom)`,
-                generatedContent: generateEventsTs(recurringEvents, customEvents),
-            });
-        }
-
-        // 4. Announcements
-        if (showBanner !== baselineBanner) {
-            changes.push({
-                filePath: "app/data/announcements.ts",
-                description: `Updated meeting banner visibility (show: ${showBanner})`,
-                generatedContent: generateAnnouncementsTs(showBanner),
-            });
-        }
-
-        // 5. Donors
-        if (JSON.stringify(donors) !== JSON.stringify(baselineDonors)) {
-            changes.push({
-                filePath: "app/data/donors.ts",
-                description: `Updated donors (${donors.length} donors)`,
-                generatedContent: generateDonorsTs(donors),
-            });
-        }
-
-        // 6. Locales
-        if (JSON.stringify(locales) !== JSON.stringify(baselineLocales)) {
-            changes.push({
-                filePath: "app/data/locales.ts",
-                description: `Updated site copy and mission texts`,
-                generatedContent: generateLocalesTs(locales),
-            });
-        }
-
-        // 7. Features
-        if (JSON.stringify(features) !== JSON.stringify(baselineFeatures)) {
-            changes.push({
-                filePath: "app/data/features.ts",
-                description: `Updated homepage hero feature photos (${features.length} images)`,
-                generatedContent: generateFeaturesTs(features),
-            });
-        }
-
-        return changes;
-    }, [
-        members,
-        baselineMembers,
-        projects,
-        baselineProjects,
-        recurringEvents,
-        baselineRecurring,
-        customEvents,
-        baselineCustom,
-        showBanner,
-        baselineBanner,
-        donors,
-        baselineDonors,
-        locales,
-        baselineLocales,
-        features,
-        baselineFeatures,
-    ]);
-
-    // Only commit uploads that are actively referenced in current state
     const activeUploads = useMemo(() => {
         return pendingUploads.filter((u) => {
             const webPath = u.targetPath.replace(/^public/, "");
-            const inMembers = members.some((m) => m.image === webPath);
-            const inProjects = projects.some((p) => p.image === webPath);
-            const inDonors = donors.some(
-                (d) =>
-                    d.img === webPath ||
-                    getAssetWebPath("assets/donors", d.img) === webPath ||
-                    d.img === webPath.replace(/^\/assets\/donors\//, "")
+            return (
+                data.members.some((m) => m.image === webPath) ||
+                data.projects.some((p) => p.image === webPath) ||
+                data.donors.some(
+                    (d) =>
+                        d.img === webPath ||
+                        getAssetWebPath("assets/donors", d.img) === webPath ||
+                        d.img === webPath.replace(/^\/assets\/donors\//, "")
+                ) ||
+                data.features.some((f) => {
+                    const featureWebPath = getAssetWebPath("assets/features", f);
+                    return u.targetPath === `public${featureWebPath}` || webPath === featureWebPath;
+                })
             );
-            const inFeatures = features.some((f) => {
-                const featureWebPath = getAssetWebPath("assets/features", f);
-                return u.targetPath === `public${featureWebPath}` || webPath === featureWebPath;
-            });
-            return inMembers || inProjects || inDonors || inFeatures;
         });
-    }, [pendingUploads, members, projects, donors, features]);
+    }, [pendingUploads, data]);
 
-    const totalModifiedCount = pendingChanges.length + activeUploads.length + pendingDeletes.length;
+    const totalModifiedCount = dirtyConfigs.length + activeUploads.length + pendingDeletes.length;
 
     useEffect(() => {
         if (totalModifiedCount <= 0) return;
@@ -343,40 +294,19 @@ export default function DashboardPage() {
     }, [totalModifiedCount]);
 
     const handlePrSuccess = () => {
-        // Reset diff baselines to current edited values so user can make another PR immediately
-        setBaselineMembers(JSON.parse(JSON.stringify(members)));
-        setBaselineProjects(JSON.parse(JSON.stringify(projects)));
-        setBaselineRecurring(JSON.parse(JSON.stringify(recurringEvents)));
-        setBaselineCustom(JSON.parse(JSON.stringify(customEvents)));
-        setBaselineBanner(showBanner);
-        setBaselineDonors(JSON.parse(JSON.stringify(donors)));
-        setBaselineLocales(JSON.parse(JSON.stringify(locales)));
-        setBaselineFeatures(JSON.parse(JSON.stringify(features)));
-        // Clear pending uploads and deletes
+        setBaseline(structuredClone(data));
         setPendingUploads([]);
         setPendingDeletes([]);
-        // Force the next review modal mount to be completely clean
         setPrSessionId((prev) => prev + 1);
     };
 
     const handleDiscard = () => {
-        // Revert all edited states back to the last submitted baseline
-        setMembers(JSON.parse(JSON.stringify(baselineMembers)));
-        setProjects(JSON.parse(JSON.stringify(baselineProjects)));
-        setRecurringEvents(JSON.parse(JSON.stringify(baselineRecurring)));
-        setCustomEvents(JSON.parse(JSON.stringify(baselineCustom)));
-        setShowBanner(baselineBanner);
-        setDonors(JSON.parse(JSON.stringify(baselineDonors)));
-        setLocales(JSON.parse(JSON.stringify(baselineLocales)));
-        setFeatures(JSON.parse(JSON.stringify(baselineFeatures)));
-        // Clear any staged media uploads and deletes
+        setData(structuredClone(baseline));
         setPendingUploads([]);
         setPendingDeletes([]);
-        // Remount active editor to clear internal preview caches
         setDiscardCounter((prev) => prev + 1);
     };
 
-    // If not hydrated on client yet or loading initial auth
     if (!isClient || auth.loading) {
         return (
             <main className="min-h-screen bg-[#0d0d0d] flex items-center justify-center text-white">
@@ -390,20 +320,22 @@ export default function DashboardPage() {
         );
     }
 
-    // If not authenticated or not authorized in msoe-vex
     if (!auth.isAuthenticated || !auth.isAuthorized || !auth.user) {
-        return (
-            <AuthGate
-                onLogin={handleLogin}
-                loading={Boolean(auth.loading)}
-                error={auth.error}
-            />
-        );
+        return <AuthGate onLogin={handleLogin} loading={Boolean(auth.loading)} error={auth.error} />;
     }
+
+    const tabs: { id: DashboardTab; label: string; count?: number }[] = [
+        { id: "members", label: "Team Members", count: data.members.length },
+        { id: "projects", label: "Robots & Projects", count: data.projects.length },
+        { id: "features", label: "Hero Features", count: data.features.length },
+        { id: "events", label: "Calendar & Meetings", count: data.recurringEvents.length + data.customEvents.length },
+        { id: "announcements", label: "Meeting Banner", count: data.showBanner ? 1 : 0 },
+        { id: "donors", label: "Donors", count: data.donors.length },
+        { id: "locales", label: "Site Copy (Locales)" },
+    ];
 
     return (
         <main className="min-h-screen bg-[#0d0d0d] text-white flex flex-col">
-            {/* Top Bar Header */}
             <DashboardHeader
                 user={auth.user}
                 onSignOut={handleSignOut}
@@ -412,49 +344,36 @@ export default function DashboardPage() {
                 onDiscard={handleDiscard}
             />
 
-            {/* Main Tabs Navigation */}
             <div className="bg-[#111113] border-b border-[#2b2b2b] px-4 sm:px-6">
                 <div className="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto py-2">
-                    {[
-                        { id: "members", label: "Team Members", count: members.length },
-                        { id: "projects", label: "Robots & Projects", count: projects.length },
-                        { id: "features", label: "Hero Features", count: features.length },
-                        { id: "events", label: "Calendar & Meetings", count: recurringEvents.length + customEvents.length },
-                        { id: "announcements", label: "Meeting Banner", count: showBanner ? 1 : 0 },
-                        { id: "donors", label: "Donors", count: donors.length },
-                        { id: "locales", label: "Site Copy (Locales)" },
-                    ].map((tab) => {
-                        const isActive = activeTab === tab.id;
-                        return (
-                            <button
-                                key={tab.id}
-                                onClick={() => setActiveTab(tab.id as DashboardTab)}
-                                className={`px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer border-b-2 ${
-                                    isActive
-                                        ? "border-[#c5050c] text-white bg-[#1a1a1d]"
-                                        : "border-transparent text-gray-400 hover:text-white hover:bg-[#161618]"
-                                }`}
-                            >
-                                <span>{tab.label}</span>
-                                {tab.count !== undefined && (
-                                    <span className="text-[10px] bg-[#26262a] text-gray-400 px-1.5 py-0.2 rounded-full font-mono">
-                                        {tab.count}
-                                    </span>
-                                )}
-                            </button>
-                        );
-                    })}
+                    {tabs.map((tab) => (
+                        <button
+                            key={tab.id}
+                            onClick={() => setActiveTab(tab.id)}
+                            className={`px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer border-b-2 ${
+                                activeTab === tab.id
+                                    ? "border-[#c5050c] text-white bg-[#1a1a1d]"
+                                    : "border-transparent text-gray-400 hover:text-white hover:bg-[#161618]"
+                            }`}
+                        >
+                            <span>{tab.label}</span>
+                            {tab.count !== undefined && (
+                                <span className="text-[10px] bg-[#26262a] text-gray-400 px-1.5 py-0.2 rounded-full font-mono">
+                                    {tab.count}
+                                </span>
+                            )}
+                        </button>
+                    ))}
                 </div>
             </div>
 
-            {/* Dashboard Content Container */}
             <div key={`dashboard-content-${discardCounter}`} className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6">
                 {activeTab === "members" && (
                     <MembersEditor
-                        members={members}
+                        members={data.members}
                         pendingUploads={pendingUploads}
-                        onChange={(updated, upload) => {
-                            setMembers(updated);
+                        onChange={(members, upload) => {
+                            setData((prev) => ({ ...prev, members }));
                             recordUpload(upload);
                         }}
                     />
@@ -462,10 +381,10 @@ export default function DashboardPage() {
 
                 {activeTab === "projects" && (
                     <ProjectsEditor
-                        projects={projects}
+                        projects={data.projects}
                         pendingUploads={pendingUploads}
-                        onChange={(updated, upload) => {
-                            setProjects(updated);
+                        onChange={(projects, upload) => {
+                            setData((prev) => ({ ...prev, projects }));
                             recordUpload(upload);
                         }}
                     />
@@ -473,34 +392,37 @@ export default function DashboardPage() {
 
                 {activeTab === "features" && (
                     <FeaturesEditor
-                        features={features}
+                        features={data.features}
                         pendingUploads={pendingUploads}
                         pendingDeletes={pendingDeletes}
                         onAddImage={(filename, upload) => {
-                            if (!features.includes(filename)) {
-                                setFeatures((prev) => [...prev, filename]);
-                            }
+                            setData((prev) =>
+                                prev.features.includes(filename)
+                                    ? prev
+                                    : { ...prev, features: [...prev.features, filename] }
+                            );
                             const featurePath = `public${getAssetWebPath("assets/features", filename)}`;
                             setPendingDeletes((prev) => prev.filter((p) => p !== featurePath));
                             recordUpload(upload);
                         }}
                         onRemoveImage={(filename) => {
-                            setFeatures((prev) => prev.filter((f) => f !== filename));
+                            setData((prev) => ({
+                                ...prev,
+                                features: prev.features.filter((f) => f !== filename),
+                            }));
                             const deletePath = `public${getAssetWebPath("assets/features", filename)}`;
-                            if (baselineFeatures.includes(filename)) {
-                                setPendingDeletes((prev) =>
-                                    prev.includes(deletePath) ? prev : [...prev, deletePath]
-                                );
+                            if (baseline.features.includes(filename)) {
+                                setPendingDeletes((prev) => (prev.includes(deletePath) ? prev : [...prev, deletePath]));
                             } else {
-                                setPendingUploads((prev) =>
-                                    prev.filter((u) => u.targetPath !== deletePath)
-                                );
+                                setPendingUploads((prev) => prev.filter((u) => u.targetPath !== deletePath));
                             }
                         }}
                         onRestoreImage={(filename) => {
-                            if (!features.includes(filename)) {
-                                setFeatures((prev) => [...prev, filename]);
-                            }
+                            setData((prev) =>
+                                prev.features.includes(filename)
+                                    ? prev
+                                    : { ...prev, features: [...prev.features, filename] }
+                            );
                             const deletePath = `public${getAssetWebPath("assets/features", filename)}`;
                             setPendingDeletes((prev) => prev.filter((p) => p !== deletePath));
                         }}
@@ -509,28 +431,27 @@ export default function DashboardPage() {
 
                 {activeTab === "events" && (
                     <EventsEditor
-                        recurringEvents={recurringEvents}
-                        customEvents={customEvents}
-                        onChange={(recurring, custom) => {
-                            setRecurringEvents(recurring);
-                            setCustomEvents(custom);
-                        }}
+                        recurringEvents={data.recurringEvents}
+                        customEvents={data.customEvents}
+                        onChange={(recurringEvents, customEvents) =>
+                            setData((prev) => ({ ...prev, recurringEvents, customEvents }))
+                        }
                     />
                 )}
 
                 {activeTab === "announcements" && (
                     <AnnouncementsEditor
-                        showBanner={showBanner}
-                        onChange={(show) => setShowBanner(show)}
+                        showBanner={data.showBanner}
+                        onChange={(showBanner) => setData((prev) => ({ ...prev, showBanner }))}
                     />
                 )}
 
                 {activeTab === "donors" && (
                     <DonorsEditor
-                        donors={donors}
+                        donors={data.donors}
                         pendingUploads={pendingUploads}
-                        onChange={(updated, upload) => {
-                            setDonors(updated);
+                        onChange={(donors, upload) => {
+                            setData((prev) => ({ ...prev, donors }));
                             recordUpload(upload);
                         }}
                     />
@@ -538,13 +459,12 @@ export default function DashboardPage() {
 
                 {activeTab === "locales" && (
                     <LocalesEditor
-                        locales={locales}
-                        onChange={(updated) => setLocales(updated)}
+                        locales={data.locales}
+                        onChange={(locales) => setData((prev) => ({ ...prev, locales }))}
                     />
                 )}
             </div>
 
-            {/* Review & PR Submission Modal */}
             {isReviewOpen && (
                 <DiffReviewModal
                     key={`diff-review-modal-${prSessionId}`}

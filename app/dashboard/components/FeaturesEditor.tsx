@@ -2,9 +2,8 @@
 
 import { useState, useRef } from "react";
 import Image from "next/image";
-import type { PendingUpload } from "./ImageUploader";
-import { compressClientImage } from "../util/compressClientImage";
-import { getAssetPolicy, getAssetWebPath } from "@/app/util/assetPolicy";
+import { getUploadPreview, validateAndCompressUpload, type PendingUpload } from "./ImageUploader";
+import { getAssetWebPath } from "@/app/util/assetPolicy";
 
 interface FeaturesEditorProps {
     features: string[];
@@ -45,28 +44,11 @@ export default function FeaturesEditor({
             ? selectedFeature
             : displayedFeatures[0] || null;
 
-    // Build map of preview urls for newly uploaded features
-    const uploadPreviewMap = new Map<string, string>();
-    for (const u of pendingUploads) {
-        if (u.targetPath.startsWith(FEATURES_PUBLIC_PREFIX)) {
-            const fname = u.targetPath.slice(FEATURES_PUBLIC_PREFIX.length);
-            uploadPreviewMap.set(fname, u.previewUrl);
-        }
-    }
-
     const handleFile = async (file: File) => {
-        const allowedTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
-        if (!allowedTypes.has(file.type)) {
-            alert("Please select a PNG, JPG, or WebP image.");
-            return;
-        }
-
-        const policy = getAssetPolicy(FEATURES_DIR);
-
         try {
-            const compressed = await compressClientImage(file, policy.maxDimension, policy.quality);
+            const compressed = await validateAndCompressUpload(file, FEATURES_DIR);
+            if (!compressed) return;
 
-            // Clean filename, ensure extension, and avoid colliding with existing or pending-deleted filenames
             const rawName =
                 file.name.toLowerCase().replace(/\.[^/.]+$/, "").replace(/[^a-z0-9_-]/g, "-") || "feature";
             const existingNames = new Set([...features, ...deletedFeatureNames]);
@@ -75,39 +57,23 @@ export default function FeaturesEditor({
                 filename = `${rawName}-${crypto.randomUUID().slice(0, 6)}.${compressed.extension}`;
             }
 
-            const webPath = getAssetWebPath(FEATURES_DIR, filename);
-            const targetPath = `public${webPath}`;
-
+            const targetPath = `public${getAssetWebPath(FEATURES_DIR, filename)}`;
             onAddImage(filename, {
                 targetPath,
                 base64Content: compressed.base64Data,
                 previewUrl: compressed.dataUrl,
             });
-
             setSelectedFeature(filename);
-
-            if (fileInputRef.current) {
-                fileInputRef.current.value = "";
-            }
+            if (fileInputRef.current) fileInputRef.current.value = "";
         } catch (err) {
             console.error("Hero image processing error", err);
             alert(err instanceof Error ? err.message : "Failed to process image file.");
         }
     };
 
-    const handleDrop = (e: React.DragEvent) => {
-        e.preventDefault();
-        setIsDragging(false);
-        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-            handleFile(e.dataTransfer.files[0]);
-        }
-    };
-
     const getPreviewUrl = (filename: string) => {
-        if (uploadPreviewMap.has(filename)) {
-            return uploadPreviewMap.get(filename)!;
-        }
-        return getAssetWebPath(FEATURES_DIR, filename);
+        const webPath = getAssetWebPath(FEATURES_DIR, filename);
+        return getUploadPreview(pendingUploads, webPath) || webPath;
     };
 
     return (
@@ -159,7 +125,11 @@ export default function FeaturesEditor({
                     setIsDragging(true);
                 }}
                 onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
+                onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    if (e.dataTransfer.files?.[0]) handleFile(e.dataTransfer.files[0]);
+                }}
                 onClick={() => fileInputRef.current?.click()}
                 className={`border-2 border-dashed p-6 text-center cursor-pointer transition-all ${
                     isDragging
@@ -194,7 +164,7 @@ export default function FeaturesEditor({
                         {displayedFeatures.map((filename) => {
                             const isSelected = activeSelectedFeature === filename;
                             const isPendingDelete = pendingDeleteSet.has(filename);
-                            const isNewUpload = uploadPreviewMap.has(filename);
+                            const isNewUpload = Boolean(getUploadPreview(pendingUploads, getAssetWebPath(FEATURES_DIR, filename)));
                             const previewSrc = getPreviewUrl(filename);
 
                             return (

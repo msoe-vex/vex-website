@@ -52,7 +52,7 @@ export const metadata: Metadata = {
     images: [siteConfig.ogImage]
   },
   icons: {
-    icon: "/branding/favico.ico"
+    icon: "/branding/RR_Icon.png"
   }
 };
 

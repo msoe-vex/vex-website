@@ -1,0 +1,35 @@
+{
+    "recurringEvents": [
+        {
+            "id": "rec-meeting-mon",
+            "title": "General Team Meeting and Collaboration",
+            "dayOfWeek": "Monday",
+            "frequency": "Weekly",
+            "time": "6:00 PM - 9:00 PM",
+            "location": "We Energies STEM Center at MSOE",
+            "locationUrl": "https://www.msoe.edu/about-msoe/k-12-stem-at-msoe/we-energies-stem-center/",
+            "description": "Work on robot and related systems."
+        },
+        {
+            "id": "rec-meeting-wed",
+            "title": "General Team Meeting and Collaboration",
+            "dayOfWeek": "Wednesday",
+            "frequency": "Weekly",
+            "time": "6:00 PM - 9:00 PM",
+            "location": "We Energies STEM Center at MSOE",
+            "locationUrl": "https://www.msoe.edu/about-msoe/k-12-stem-at-msoe/we-energies-stem-center/",
+            "description": "Work on robot and related systems."
+        },
+        {
+            "id": "rec-meeting-fri",
+            "title": "General Team Meeting and Collaboration",
+            "dayOfWeek": "Friday",
+            "frequency": "Weekly",
+            "time": "6:00 PM - 9:00 PM",
+            "location": "We Energies STEM Center at MSOE",
+            "locationUrl": "https://www.msoe.edu/about-msoe/k-12-stem-at-msoe/we-energies-stem-center/",
+            "description": "Work on robot and related systems."
+        }
+    ],
+    "customEvents": []
+}

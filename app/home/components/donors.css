@@ -7,18 +7,38 @@
 }
 
 .donor-marquee-viewport {
-    /* Negative slope chamfer on bottom-left */
     clip-path: polygon(0 0, 100% 0, 100% 100%, calc(18px - 0.8px) 100%, 0 calc(100% - (18px - 0.8px)));
-    scrollbar-width: none; /* Firefox */
-    -ms-overflow-style: none; /* IE/Edge */
+    scrollbar-width: none;
+    -ms-overflow-style: none;
 }
 
 .donor-marquee-viewport::-webkit-scrollbar {
-    display: none; /* Chrome, Safari, Opera */
+    display: none;
 }
 
 .donor-track-horizontal {
     display: flex;
     width: max-content;
+    animation: donor-marquee 28s linear infinite;
     will-change: transform;
+}
+
+.donor-marquee-viewport:hover .donor-track-horizontal,
+.donor-marquee-viewport:focus-within .donor-track-horizontal {
+    animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .donor-track-horizontal {
+        animation: none;
+    }
+}
+
+@keyframes donor-marquee {
+    0% {
+        transform: translateX(0);
+    }
+    100% {
+        transform: translateX(-50%);
+    }
 }

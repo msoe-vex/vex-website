@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import type { Donor } from "@/app/data/donors";
-import ImageUploader, { PendingUpload } from "./ImageUploader";
+import ImageUploader, { getUploadPreview, PendingUpload } from "./ImageUploader";
 import { getAssetWebPath } from "@/app/util/assetPolicy";
 
 interface DonorsEditorProps {
@@ -23,13 +23,9 @@ export default function DonorsEditor({ donors, pendingUploads, onChange }: Donor
 
     const currentDonor = donors[selectedIdx] || donors[0];
 
-    const getUploadPreview = (webPath: string) => {
-        return pendingUploads.find((u) => u.targetPath === `public${webPath}`)?.previewUrl;
-    };
-
     const getDonorImage = (d: Donor) => {
         const webPath = normalizeDonorPath(d.img);
-        return getUploadPreview(webPath) || webPath;
+        return getUploadPreview(pendingUploads, webPath) || webPath;
     };
 
     const handleUpdate = <K extends keyof Donor>(field: K, val: Donor[K]) => {
@@ -176,7 +172,7 @@ export default function DonorsEditor({ donors, pendingUploads, onChange }: Donor
                             <ImageUploader
                                 key={`donor-img-${selectedIdx}`}
                                 currentPath={normalizeDonorPath(currentDonor.img)}
-                                previewOverride={getUploadPreview(normalizeDonorPath(currentDonor.img))}
+                                previewOverride={getUploadPreview(pendingUploads, normalizeDonorPath(currentDonor.img))}
                                 targetDirectory="assets/donors"
                                 itemIdentifier={currentDonor.alt.toLowerCase().replace(/\s+/g, "-")}
                                 onImageSelected={(path, upload) => {

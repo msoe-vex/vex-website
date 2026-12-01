@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { stripTypeScriptTypes } from "node:module";
 
 import { getNextMeetingDetails } from "../app/data/announcements";
 import {
@@ -24,22 +23,8 @@ import features from "../app/data/features";
 import siteConfig, { getEventsSchema, getOrganizationSchema } from "../app/data/seo";
 import locales from "../app/data/locales";
 import { ALLOWED_RASTER_EXTENSIONS, getAssetWebPath } from "../app/util/assetPolicy";
-import {
-    generateAnnouncementsTs,
-    generateDonorsTs,
-    generateEventsTs,
-    generateFeaturesTs,
-    generateLocalesTs,
-    generateMembersTs,
-    generateProjectsTs,
-} from "../app/dashboard/generators/codeGenerators";
-
-function assertValidTypeScript(source: string, filename: string) {
-    assert.doesNotThrow(
-        () => stripTypeScriptTypes(source, { mode: "strip" }),
-        `Expected valid TypeScript syntax for ${filename}`
-    );
-}
+import { format24HourTime, parseTimeToMinutes } from "../app/util/dataHelpers";
+import { utf8ToBase64 } from "../app/dashboard/services/githubApi";
 
 test("getNextMeetingDetails handles America/Chicago timezone, midnight, 9 PM cutoff, and weekends", () => {
     // Monday Jan 12, 2026 00:00 CST (America/Chicago midnight "24" edge case)
@@ -189,56 +174,29 @@ test("seo.ts reads social URLs from locales and formats event schedule times", (
     assert.equal(item.location.name, "Custom Lab");
 });
 
-test("codeGenerators produce valid TypeScript, preserve gradYear: 0, indent arrays, and omit stray Donor semicolon", () => {
-    const membersCode = generateMembersTs([
-        {
-            id: "zero-grad",
-            name: "Zero Grad",
-            role: "Tester",
-            subsystems: ["Controls"],
-            status: "alumni",
-            gradYear: 0,
-        },
-        {
-            id: "undef-grad",
-            name: "Undef Grad",
-            role: "Tester",
-            subsystems: ["Design"],
-            status: "active",
-            gradYear: undefined,
-        },
-    ]);
-    assertValidTypeScript(membersCode, "members.ts");
-    assert.match(membersCode, /gradYear: 0/);
-    assert.doesNotMatch(membersCode, /gradYear: undefined/);
-    assert.match(membersCode, /\n    \{\n        id: "zero-grad"/);
+test("app/data/*.json files exist and match exported data shapes", () => {
+    const dataDir = path.join(process.cwd(), "app/data");
+    for (const file of ["members.json", "projects.json", "events.json", "announcements.json", "donors.json", "locales.json", "features.json"]) {
+        const parsed = JSON.parse(fs.readFileSync(path.join(dataDir, file), "utf8"));
+        assert.ok(parsed !== null && typeof parsed === "object", `${file} should parse as JSON object/array`);
+    }
+    assert.ok(members.length > 0);
+    assert.ok(projects.length > 0);
+    assert.ok(donors.length > 0);
+    assert.ok(features.length > 0);
+    assert.ok(locales.contact.emailAddress.includes("@"));
+});
 
-    const projectsCode = generateProjectsTs(projects.slice(0, 1));
-    assertValidTypeScript(projectsCode, "projects.ts");
-    assert.match(projectsCode, /\n    \{\n        id: "/);
+test("parseTimeToMinutes, format24HourTime, and utf8ToBase64 handle edge cases", () => {
+    assert.equal(parseTimeToMinutes("12:00 AM"), 0);
+    assert.equal(parseTimeToMinutes("12:30 PM"), 750);
+    assert.equal(parseTimeToMinutes("6:05 PM"), 18 * 60 + 5);
+    assert.equal(parseTimeToMinutes("25:00"), null);
+    assert.equal(format24HourTime("6:05 PM"), "18:05");
+    assert.equal(format24HourTime("12:00 AM"), "00:00");
 
-    const eventsCode = generateEventsTs(
-        getSortedRecurringEvents(),
-        []
-    );
-    assertValidTypeScript(eventsCode, "events.ts");
-    assert.match(eventsCode, /export function getSortedCustomEvents/);
-    assert.match(eventsCode, /export function getSortedRecurringEvents/);
-
-    const donorsCode = generateDonorsTs(donors);
-    assertValidTypeScript(donorsCode, "donors.ts");
-    assert.doesNotMatch(donorsCode, /export interface Donor \{[^}]*\};/);
-
-    const announcementsCode = generateAnnouncementsTs(true);
-    assertValidTypeScript(announcementsCode, "announcements.ts");
-    assert.match(announcementsCode, /America\/Chicago/);
-    assert.match(announcementsCode, /targetEvent\.location \|\| DEFAULT_LOCATION/);
-
-    const localesCode = generateLocalesTs(locales);
-    assertValidTypeScript(localesCode, "locales.ts");
-
-    const featuresCode = generateFeaturesTs(features);
-    assertValidTypeScript(featuresCode, "features.ts");
+    const sample = "Raider Robotics 🤖";
+    assert.equal(Buffer.from(utf8ToBase64(sample), "base64").toString("utf8"), sample);
 });
 
 test("assetPolicy exports shared raster extensions and web paths", () => {

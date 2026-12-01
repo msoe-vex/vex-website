@@ -7,25 +7,20 @@
   /* Raider Brand Colors */
   --brand-red: #c5050c;
   --brand-red-hover: #a0040a;
-  --brand-red-dark: #7a0307;
-  --brand-red-muted: rgba(197, 5, 12, 0.15);
   /* Accessible high-contrast red for text on dark backgrounds (WCAG AAA 7:1+) */
   --brand-red-text: #f87171;
 
   /* Dark Theme Surfaces */
   --surface-base: #0d0d0d;
   --surface-card: #141416;
-  --surface-card-inner: #161618;
   --surface-input: #1e1e20;
   --surface-hover: #222226;
   --surface-btn: #252528;
   --surface-btn-hover: #333338;
 
   /* Borders */
-  --border-subtle: #26262a;
   --border-card: #2b2b2b;
   --border-input: #333333;
-  --border-hover: #3a3a3e;
 
   /* Gold / Yellow Accent Colors */
   --gold-text: #facc15;
@@ -41,24 +36,19 @@
   /* Brand Palette */
   --color-brand-red: var(--brand-red);
   --color-brand-red-hover: var(--brand-red-hover);
-  --color-brand-red-dark: var(--brand-red-dark);
-  --color-brand-red-muted: var(--brand-red-muted);
   --color-brand-red-text: var(--brand-red-text);
 
   /* Surface Palette */
   --color-surface-base: var(--surface-base);
   --color-surface-card: var(--surface-card);
-  --color-surface-card-inner: var(--surface-card-inner);
   --color-surface-input: var(--surface-input);
   --color-surface-hover: var(--surface-hover);
   --color-surface-btn: var(--surface-btn);
   --color-surface-btn-hover: var(--surface-btn-hover);
 
   /* Border Palette */
-  --color-border-subtle: var(--border-subtle);
   --color-border-card: var(--border-card);
   --color-border-input: var(--border-input);
-  --color-border-hover: var(--border-hover);
 
   /* Gold / Yellow Palette */
   --color-gold-text: var(--gold-text);
@@ -125,6 +115,11 @@ h1,h2,h3,h4,h5,h6 {
 
 .clip-chamfer-tag {
   clip-path: polygon(0 0, 100% 0, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+
+.mission-card {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
 }
 
 .section-diamond {
@@ -293,14 +288,23 @@ h1,h2,h3,h4,h5,h6 {
    Public Page Utilities
    ========================================================================== */
 
-/* Filter bar label — "Season:", "Subsystem:", "Status:" next to public filter buttons */
-.pub-filter-label {
+/* Filter & info labels */
+.pub-filter-label,
+.pub-info-label {
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #9ca3af;
+}
+
+.pub-filter-label {
   margin-right: 0.5rem;
+}
+
+.pub-info-label {
+  display: block;
+  margin-bottom: 0.25rem;
 }
 
 /* Small subsection header inside cards/sections — "Technical Highlights" etc. */
@@ -310,17 +314,6 @@ h1,h2,h3,h4,h5,h6 {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #9ca3af;
-}
-
-/* Location/info card label — "Home Lab:", "Primary Location:" etc. on events page */
-.pub-info-label {
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #9ca3af;
-  display: block;
-  margin-bottom: 0.25rem;
 }
 
 /* ==========================================================================

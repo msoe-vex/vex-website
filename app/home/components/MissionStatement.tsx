@@ -1,5 +1,4 @@
 import locales from "@/app/data/locales";
-import "./mission.css";
 
 export default function MissionStatement() {
     return (

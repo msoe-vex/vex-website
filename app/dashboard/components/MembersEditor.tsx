@@ -4,22 +4,13 @@ import { useState } from "react";
 import Image from "next/image";
 import type { Member, SubsystemRole, MemberStatus } from "@/app/data/members";
 import { SUBSYSTEM_ROLES } from "@/app/data/members";
-import ImageUploader, { PendingUpload } from "./ImageUploader";
+import { MemberCard } from "@/app/components/cards";
+import ImageUploader, { getUploadPreview, PendingUpload } from "./ImageUploader";
 
 interface MembersEditorProps {
     members: Member[];
     pendingUploads: PendingUpload[];
     onChange: (updated: Member[], pendingUpload?: PendingUpload) => void;
-}
-
-function safeHref(url?: string): string | undefined {
-    if (!url) return undefined;
-    try {
-        const parsed = new URL(url);
-        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : undefined;
-    } catch {
-        return undefined;
-    }
 }
 
 export default function MembersEditor({ members, pendingUploads, onChange }: MembersEditorProps) {
@@ -28,40 +19,29 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
     const [filterStatus, setFilterStatus] = useState<"all" | MemberStatus>("all");
 
     const currentMember = members.find((m) => m.id === selectedMemberId) || members[0];
-
-    const getUploadPreview = (webPath?: string) => {
-        if (!webPath) return undefined;
-        return pendingUploads.find((u) => u.targetPath === `public${webPath}`)?.previewUrl;
-    };
-
-    const getMemberImage = (m: Member) => {
-        return getUploadPreview(m.image) || m.image || "/branding/RR_Icon.png";
-    };
+    const getMemberImage = (m: Member) =>
+        getUploadPreview(pendingUploads, m.image) || m.image || "/branding/RR_Icon.png";
 
     const filteredMembers = members.filter((m) => {
-        const matchesSearch =
-            m.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            m.role.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesStatus = filterStatus === "all" || m.status === filterStatus;
-        return matchesSearch && matchesStatus;
+        const q = searchTerm.toLowerCase();
+        const matchesSearch = m.name.toLowerCase().includes(q) || m.role.toLowerCase().includes(q);
+        return matchesSearch && (filterStatus === "all" || m.status === filterStatus);
     });
 
     const handleUpdateField = <K extends keyof Member>(field: K, value: Member[K]) => {
         if (!currentMember) return;
         const updatedList = members.map((m) => (m.id === currentMember.id ? { ...m, [field]: value } : m));
-        if (field === "id" && typeof value === "string") {
-            setSelectedMemberId(value);
-        }
+        if (field === "id" && typeof value === "string") setSelectedMemberId(value);
         onChange(updatedList);
     };
 
     const handleSubsystemToggle = (sub: SubsystemRole) => {
         if (!currentMember) return;
         const exists = currentMember.subsystems.includes(sub);
-        const newSubs = exists
-            ? currentMember.subsystems.filter((s) => s !== sub)
-            : [...currentMember.subsystems, sub];
-        handleUpdateField("subsystems", newSubs);
+        handleUpdateField(
+            "subsystems",
+            exists ? currentMember.subsystems.filter((s) => s !== sub) : [...currentMember.subsystems, sub]
+        );
     };
 
     const handleAddNewMember = () => {
@@ -77,19 +57,15 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
             image: "/branding/RR_Icon.png",
             contributions: "",
         };
-        const updatedList = [newMember, ...members];
-        onChange(updatedList);
+        onChange([newMember, ...members]);
         setSelectedMemberId(newId);
     };
 
     const handleDeleteMember = (id: string) => {
-        if (confirm(`Are you sure you want to delete this member?`)) {
-            const updatedList = members.filter((m) => m.id !== id);
-            onChange(updatedList);
-            if (selectedMemberId === id) {
-                setSelectedMemberId(updatedList[0]?.id || "");
-            }
-        }
+        if (!confirm("Are you sure you want to delete this member?")) return;
+        const updatedList = members.filter((m) => m.id !== id);
+        onChange(updatedList);
+        if (selectedMemberId === id) setSelectedMemberId(updatedList[0]?.id || "");
     };
 
     return (
@@ -97,18 +73,10 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
             {/* Left Sidebar: Member Directory */}
             <div className="lg:col-span-4 dash-sidebar-card flex flex-col gap-4">
                 <div className="flex items-center justify-between">
-                    <h2 className="dash-section-title">
-                        Team Directory ({members.length})
-                    </h2>
-                    <button
-                        onClick={handleAddNewMember}
-                        className="btn-add"
-                    >
-                        + Add Member
-                    </button>
+                    <h2 className="dash-section-title">Team Directory ({members.length})</h2>
+                    <button onClick={handleAddNewMember} className="btn-add">+ Add Member</button>
                 </div>
 
-                {/* Search & Filter */}
                 <div className="flex flex-col gap-2">
                     <input
                         type="text"
@@ -123,9 +91,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                                 key={status}
                                 onClick={() => setFilterStatus(status)}
                                 className={`dash-tab flex-1 py-1 text-[10px] ${
-                                    filterStatus === status
-                                        ? "dash-tab-active"
-                                        : "dash-tab-inactive"
+                                    filterStatus === status ? "dash-tab-active" : "dash-tab-inactive"
                                 }`}
                             >
                                 {status}
@@ -134,32 +100,26 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                     </div>
                 </div>
 
-                {/* Member List */}
                 <div className="dash-list-container">
                     {filteredMembers.map((m) => {
-                        const isSelected = m.id === currentMember?.id;
+                        const imgSrc = getMemberImage(m);
                         return (
                             <div
                                 key={m.id}
                                 onClick={() => setSelectedMemberId(m.id)}
                                 className={`dash-list-item ${
-                                    isSelected
-                                        ? "dash-list-item-active"
-                                        : "dash-list-item-inactive"
+                                    m.id === currentMember?.id ? "dash-list-item-active" : "dash-list-item-inactive"
                                 }`}
                             >
                                 <div className="flex items-center gap-2.5 min-w-0">
                                     <div className="relative w-8 h-8 rounded-full overflow-hidden bg-[#2a2a2a] flex-shrink-0">
                                         <Image
-                                            src={getMemberImage(m)}
+                                            src={imgSrc}
                                             alt={m.name}
                                             fill
                                             sizes="32px"
                                             className="object-cover"
-                                            unoptimized={
-                                                getMemberImage(m).startsWith("data:") ||
-                                                getMemberImage(m).startsWith("blob:")
-                                            }
+                                            unoptimized={imgSrc.startsWith("data:") || imgSrc.startsWith("blob:")}
                                         />
                                     </div>
                                     <div className="min-w-0">
@@ -187,24 +147,17 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                 <div className="lg:col-span-5 dash-editor-card flex flex-col gap-4">
                     <div className="dash-editor-header">
                         <div>
-                            <span className="dash-eyebrow">
-                                Editing Member
-                            </span>
+                            <span className="dash-eyebrow">Editing Member</span>
                             <h3 className="text-lg font-bold text-white">{currentMember.name}</h3>
                         </div>
-                        <button
-                            onClick={() => handleDeleteMember(currentMember.id)}
-                            className="dash-delete-btn"
-                        >
+                        <button onClick={() => handleDeleteMember(currentMember.id)} className="dash-delete-btn">
                             Delete
                         </button>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">
-                                Full Name
-                            </label>
+                            <label className="dash-label">Full Name</label>
                             <input
                                 type="text"
                                 value={currentMember.name}
@@ -214,9 +167,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                         </div>
 
                         <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">
-                                ID Slug
-                            </label>
+                            <label className="dash-label">ID Slug</label>
                             <input
                                 type="text"
                                 value={currentMember.id}
@@ -226,9 +177,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                         </div>
 
                         <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">
-                                Team Role / Title
-                            </label>
+                            <label className="dash-label">Team Role / Title</label>
                             <input
                                 type="text"
                                 value={currentMember.role}
@@ -238,64 +187,47 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                         </div>
 
                         <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">
-                                Status
-                            </label>
+                            <label className="dash-label">Status</label>
                             <div className="flex gap-1.5">
-                                <button
-                                    type="button"
-                                    onClick={() => handleUpdateField("status", "active")}
-                                    className={`flex-1 py-1.5 text-xs font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
-                                        currentMember.status === "active"
-                                            ? "bg-[#c5050c] border-[#c5050c] text-white shadow-sm"
-                                            : "bg-[#1c1c1f] border-[#333333] text-gray-400 hover:text-white"
-                                    }`}
-                                >
-                                    Active
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => handleUpdateField("status", "alumni")}
-                                    className={`flex-1 py-1.5 text-xs font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
-                                        currentMember.status === "alumni"
-                                            ? "bg-[#c5050c] border-[#c5050c] text-white shadow-sm"
-                                            : "bg-[#1c1c1f] border-[#333333] text-gray-400 hover:text-white"
-                                    }`}
-                                >
-                                    Alumni
-                                </button>
+                                {(["active", "alumni"] as const).map((status) => (
+                                    <button
+                                        key={status}
+                                        type="button"
+                                        onClick={() => handleUpdateField("status", status)}
+                                        className={`flex-1 py-1.5 text-xs font-bold uppercase tracking-wider border transition-colors cursor-pointer ${
+                                            currentMember.status === status
+                                                ? "bg-[#c5050c] border-[#c5050c] text-white shadow-sm"
+                                                : "bg-[#1c1c1f] border-[#333333] text-gray-400 hover:text-white"
+                                        }`}
+                                    >
+                                        {status}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
                         <div className="col-span-2">
-                            <label className="dash-label">
-                                Subsystems (Assigned Teams)
-                            </label>
+                            <label className="dash-label">Subsystems (Assigned Teams)</label>
                             <div className="flex gap-2 flex-wrap">
-                                {SUBSYSTEM_ROLES.filter((s): s is SubsystemRole => s !== "All").map((sub) => {
-                                    const checked = currentMember.subsystems.includes(sub);
-                                    return (
-                                        <button
-                                            key={sub}
-                                            type="button"
-                                            onClick={() => handleSubsystemToggle(sub)}
-                                            className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider border cursor-pointer ${
-                                                checked
-                                                    ? "bg-[#c5050c] border-[#c5050c] text-white"
-                                                    : "bg-[#1c1c1f] border-[#333333] text-gray-400 hover:text-white"
-                                            }`}
-                                        >
-                                            {sub}
-                                        </button>
-                                    );
-                                })}
+                                {SUBSYSTEM_ROLES.filter((s): s is SubsystemRole => s !== "All").map((sub) => (
+                                    <button
+                                        key={sub}
+                                        type="button"
+                                        onClick={() => handleSubsystemToggle(sub)}
+                                        className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider border cursor-pointer ${
+                                            currentMember.subsystems.includes(sub)
+                                                ? "bg-[#c5050c] border-[#c5050c] text-white"
+                                                : "bg-[#1c1c1f] border-[#333333] text-gray-400 hover:text-white"
+                                        }`}
+                                    >
+                                        {sub}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
                         <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">
-                                Major
-                            </label>
+                            <label className="dash-label">Major</label>
                             <input
                                 type="text"
                                 value={currentMember.major || ""}
@@ -306,9 +238,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                         </div>
 
                         <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">
-                                Graduation Year
-                            </label>
+                            <label className="dash-label">Graduation Year</label>
                             <input
                                 type="number"
                                 value={currentMember.gradYear ?? ""}
@@ -321,9 +251,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                         </div>
 
                         <div className="col-span-2">
-                            <label className="dash-label">
-                                Contributions
-                            </label>
+                            <label className="dash-label">Contributions</label>
                             <textarea
                                 rows={2}
                                 value={currentMember.contributions || ""}
@@ -334,9 +262,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                         </div>
 
                         <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">
-                                LinkedIn URL
-                            </label>
+                            <label className="dash-label">LinkedIn URL</label>
                             <input
                                 type="url"
                                 value={currentMember.linkedin || ""}
@@ -347,9 +273,7 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                         </div>
 
                         <div className="col-span-2 sm:col-span-1">
-                            <label className="dash-label">
-                                GitHub URL
-                            </label>
+                            <label className="dash-label">GitHub URL</label>
                             <input
                                 type="url"
                                 value={currentMember.github || ""}
@@ -363,11 +287,10 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
                             <ImageUploader
                                 key={`member-img-${currentMember.id}`}
                                 currentPath={currentMember.image}
-                                previewOverride={getUploadPreview(currentMember.image)}
+                                previewOverride={getUploadPreview(pendingUploads, currentMember.image)}
                                 targetDirectory="assets/members"
                                 itemIdentifier={currentMember.id}
                                 onImageSelected={(path, upload) => {
-                                    if (!currentMember) return;
                                     const updatedList = members.map((m) =>
                                         m.id === currentMember.id ? { ...m, image: path } : m
                                     );
@@ -380,105 +303,19 @@ export default function MembersEditor({ members, pendingUploads, onChange }: Mem
             )}
 
             {/* Right: Live Card Preview */}
-            {currentMember && (() => {
-                const linkedinHref = safeHref(currentMember.linkedin);
-                const githubHref = safeHref(currentMember.github);
-                return (
+            {currentMember && (
                 <div className="lg:col-span-3 flex flex-col gap-3">
-                    <span className="dash-preview-label">
-                        Live Card Preview
-                    </span>
-
-                    <div className="chamfer-card-outer">
-                        <div className="chamfer-card-inner bg-[#161616] flex flex-col justify-between overflow-hidden p-5">
-                            <div className="flex flex-col gap-3">
-                                <div className="flex items-center justify-between gap-2">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                        {currentMember.subsystems.map((sub) => (
-                                            <span
-                                                key={sub}
-                                                className="subsystem-tag"
-                                            >
-                                                {sub}
-                                            </span>
-                                        ))}
-                                    </div>
-                                    {currentMember.gradYear != null && (
-                                        <span className="text-[11px] text-gray-400">
-                                            {currentMember.status === "alumni"
-                                                ? `Alumni (${currentMember.gradYear})`
-                                                : `Class of ${currentMember.gradYear}`}
-                                        </span>
-                                    )}
-                                </div>
-
-                                <div className="flex items-start gap-4 mt-2">
-                                    <div className="relative w-20 h-20 bg-[#222226] border border-[#333333] flex-shrink-0 overflow-hidden">
-                                        <Image
-                                            src={getMemberImage(currentMember)}
-                                            alt={currentMember.name}
-                                            fill
-                                            sizes="80px"
-                                            className="object-cover"
-                                            unoptimized={
-                                                getMemberImage(currentMember).startsWith("data:") ||
-                                                getMemberImage(currentMember).startsWith("blob:")
-                                            }
-                                        />
-                                    </div>
-                                    <div className="flex flex-col min-w-0">
-                                        <h4 className="text-base font-bold text-white truncate">
-                                            {currentMember.name}
-                                        </h4>
-                                        <span className="text-xs text-[#c5050c] font-semibold mt-0.5">
-                                            {currentMember.role}
-                                        </span>
-                                        {currentMember.major && (
-                                            <span className="text-[11px] text-gray-400 mt-1">
-                                                {currentMember.major}
-                                            </span>
-                                        )}
-                                        {currentMember.contributions && (
-                                            <p className="text-xs text-gray-300 leading-relaxed mt-2 line-clamp-3">
-                                                {currentMember.contributions}
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {(linkedinHref || githubHref) && (
-                                <div className="flex items-center gap-4 mt-4 pt-3 border-t border-[#26262a] text-xs font-bold uppercase tracking-wider">
-                                    {linkedinHref && (
-                                        <a
-                                            href={linkedinHref}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="text-[#0A66C2] hover:text-white flex items-center gap-1 transition-colors"
-                                        >
-                                            <span>LinkedIn</span>
-                                            <span>→</span>
-                                        </a>
-                                    )}
-                                    {githubHref && (
-                                        <a
-                                            href={githubHref}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="text-[#c5050c] hover:text-white flex items-center gap-1 transition-colors"
-                                        >
-                                            <span>GitHub</span>
-                                            <span>→</span>
-                                        </a>
-                                    )}
-                                </div>
-                            )}
-                        </div>
+                    <span className="dash-preview-label">Live Card Preview</span>
+                    <div>
+                        <MemberCard
+                            member={currentMember}
+                            imageSrc={getMemberImage(currentMember)}
+                            showLinks
+                            thumbSizeClass="w-20 h-20"
+                        />
                     </div>
                 </div>
-                );
-            })()}
+            )}
         </div>
     );
 }
-

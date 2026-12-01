@@ -1,15 +1,9 @@
-﻿"use client";
-
-import { recurringEvents, getSortedCustomEvents, DEFAULT_LOCATION, STEM_CENTER_URL } from "@/app/data/events";
+import { DEFAULT_LOCATION, STEM_CENTER_URL } from "@/app/data/events";
 import locales from "@/app/data/locales";
 import { getEventsSchema } from "@/app/data/seo";
-import { useHashSelection } from "@/app/util/useHashSelection";
-
-const sortedCustomEvents = getSortedCustomEvents();
+import EventsTables from "./EventsTables";
 
 export default function EventsPage() {
-    const highlightedId = useHashSelection();
-
     return (
         <main className="min-h-screen bg-[#0d0d0d] text-white py-12 px-4">
             <script
@@ -22,9 +16,7 @@ export default function EventsPage() {
                     <div>
                         <div className="flex items-center gap-2 mb-2">
                             <span className="section-diamond" />
-                            <span className="section-eyebrow">
-                                {locales.events.sectionSubtitle}
-                            </span>
+                            <span className="section-eyebrow">{locales.events.sectionSubtitle}</span>
                         </div>
                         <h1 className="text-3xl md:text-5xl font-black uppercase tracking-tight">
                             {locales.events.pageTitle}
@@ -33,12 +25,8 @@ export default function EventsPage() {
 
                     {/* Primary Location Card */}
                     <div className="bg-[#161619] border-l-4 border-[#c5050c] p-4 text-xs max-w-md shadow-lg clip-chamfer-btn">
-                        <span className="pub-info-label">
-                            {locales.events.homeLabLabel}
-                        </span>
-                        <p className="text-white font-semibold text-sm">
-                            {DEFAULT_LOCATION}
-                        </p>
+                        <span className="pub-info-label">{locales.events.homeLabLabel}</span>
+                        <p className="text-white font-semibold text-sm">{DEFAULT_LOCATION}</p>
                         <a
                             href={STEM_CENTER_URL}
                             target="_blank"
@@ -50,180 +38,7 @@ export default function EventsPage() {
                     </div>
                 </div>
 
-                {/* 1. RECURRING WEEKLY EVENTS TABLE */}
-                <section className="flex flex-col gap-4">
-                    <div className="flex items-center gap-3">
-                        <span className="section-diamond" />
-                        <h2 className="text-xl md:text-2xl font-bold uppercase tracking-wider">
-                            {locales.events.recurringTitle}
-                        </h2>
-                    </div>
-
-                    <div className="overflow-x-auto bg-[#141416] border border-[#26262b] shadow-xl clip-chamfer-btn">
-                        <table className="w-full text-left text-xs md:text-sm">
-                            <thead className="bg-[#1c1c20] text-gray-300 uppercase tracking-wider text-[11px] border-b border-[#2b2b2b]">
-                                <tr>
-                                    <th className="py-3 px-4">Day</th>
-                                    <th className="py-3 px-4">Time</th>
-                                    <th className="py-3 px-4">Event</th>
-                                    <th className="py-3 px-4">Location</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[#222228]">
-                                {recurringEvents.map((event) => {
-                                    const isSelected = highlightedId === event.id;
-
-                                    return (
-                                        <tr
-                                            id={event.id}
-                                            key={event.id}
-                                            className={`transition-all duration-300 ${
-                                                isSelected
-                                                    ? "bg-[#2a1114] border-l-4 border-l-[#c5050c] shadow-[inset_0_0_15px_rgba(197,5,12,0.35)]"
-                                                    : "hover:bg-[#1a1a1f]"
-                                            }`}
-                                        >
-                                            <td className="py-3.5 px-4 font-bold text-white whitespace-nowrap">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="badge-season px-2 py-0.5 inline-block">
-                                                        {event.dayOfWeek}
-                                                    </span>
-                                                    {isSelected && (
-                                                        <span className="badge-selected">
-                                                            Selected
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="py-3.5 px-4 text-gray-300 whitespace-nowrap">
-                                                {event.time}
-                                            </td>
-                                            <td className="py-3.5 px-4">
-                                                <div className={`font-bold transition-colors ${isSelected ? "text-[#f87171]" : "text-white"}`}>
-                                                    {event.title}
-                                                </div>
-                                                {event.description && (
-                                                    <div className="text-gray-400 text-xs mt-0.5 leading-relaxed">
-                                                        {event.description}
-                                                    </div>
-                                                )}
-                                            </td>
-                                            <td className="py-3.5 px-4 text-gray-300">
-                                                {event.locationUrl ? (
-                                                    <a
-                                                        href={event.locationUrl}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="text-gray-300 hover:text-white underline"
-                                                    >
-                                                        {event.location}
-                                                    </a>
-                                                ) : (
-                                                    event.location
-                                                )}
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
-
-                {/* 2. CUSTOM / COMPETITION EVENTS TABLE */}
-                <section className="flex flex-col gap-4">
-                    <div className="flex items-center gap-3">
-                        <span className="section-diamond" />
-                        <h2 className="text-xl md:text-2xl font-bold uppercase tracking-wider">
-                            {locales.events.customTitle}
-                        </h2>
-                    </div>
-
-                    <div className="overflow-x-auto bg-[#141416] border border-[#26262b] shadow-xl clip-chamfer-btn">
-                        <table className="w-full text-left text-xs md:text-sm">
-                            <thead className="bg-[#1c1c20] text-gray-300 uppercase tracking-wider text-[11px] border-b border-[#2b2b2b]">
-                                <tr>
-                                    <th className="py-3 px-4">Date</th>
-                                    <th className="py-3 px-4">Category</th>
-                                    <th className="py-3 px-4">Event</th>
-                                    <th className="py-3 px-4">Location</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[#222228]">
-                                {sortedCustomEvents.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={4} className="py-8 px-4 text-center text-gray-400">
-                                            {locales.events.emptyEventsText}
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    sortedCustomEvents.map((event) => {
-                                    const isSelected = highlightedId === event.id;
-
-                                    return (
-                                        <tr
-                                            id={event.id}
-                                            key={event.id}
-                                            className={`transition-all duration-300 ${
-                                                isSelected
-                                                    ? "bg-[#2a1114] border-l-4 border-l-[#c5050c] shadow-[inset_0_0_15px_rgba(197,5,12,0.35)]"
-                                                    : "hover:bg-[#1a1a1f]"
-                                            }`}
-                                        >
-                                            <td className="py-3.5 px-4 font-bold text-white whitespace-nowrap">
-                                                <div className="flex items-center gap-2">
-                                                    <span>{event.date}</span>
-                                                    {isSelected && (
-                                                        <span className="badge-selected">
-                                                            Selected
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
-                                                <span
-                                                    className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                                                        event.category === "Competition"
-                                                            ? "bg-red-950 text-red-300 border border-red-800"
-                                                            : event.category === "Workshop"
-                                                            ? "bg-blue-950 text-blue-300 border border-blue-800"
-                                                            : "bg-emerald-950 text-emerald-300 border border-emerald-800"
-                                                    }`}
-                                                >
-                                                    {event.category}
-                                                </span>
-                                            </td>
-                                            <td className="py-3.5 px-4">
-                                                <div className={`font-bold transition-colors ${isSelected ? "text-[#f87171]" : "text-white"}`}>
-                                                    {event.title}
-                                                </div>
-                                                <div className="text-gray-400 text-xs mt-0.5 leading-relaxed">
-                                                    {event.time}
-                                                    {event.description ? ` • ${event.description}` : ""}
-                                                </div>
-                                            </td>
-                                            <td className="py-3.5 px-4 text-gray-300">
-                                                {event.locationUrl ? (
-                                                    <a
-                                                        href={event.locationUrl}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="text-gray-300 hover:text-white underline"
-                                                    >
-                                                        {event.location}
-                                                    </a>
-                                                ) : (
-                                                    event.location
-                                                )}
-                                            </td>
-                                        </tr>
-                                    );
-                                })
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
+                <EventsTables />
             </div>
         </main>
     );

@@ -5,17 +5,19 @@ import meetingAnnouncement, { getNextMeetingDetails } from "@/app/data/announcem
 import locales from "@/app/data/locales";
 import Link from "next/link";
 
-const subscribe = () => () => {};
-let cachedDay: number | null = null;
 let cachedDetails: ReturnType<typeof getNextMeetingDetails> | null = null;
 
+function subscribe(onStoreChange: () => void) {
+    if (!meetingAnnouncement.show) return () => {};
+    const id = window.setInterval(onStoreChange, 60_000);
+    return () => window.clearInterval(id);
+}
+
 function getClientSnapshot() {
-    const day = new Date().getDay();
-    if (cachedDetails && cachedDay === day) {
-        return cachedDetails;
+    const next = getNextMeetingDetails();
+    if (!cachedDetails || cachedDetails.text !== next.text || cachedDetails.link !== next.link) {
+        cachedDetails = next;
     }
-    cachedDay = day;
-    cachedDetails = getNextMeetingDetails();
     return cachedDetails;
 }
 

@@ -36,6 +36,14 @@ function deriveKey(salt: Uint8Array): Uint8Array {
     return key;
 }
 
+export function bytesToBase64(bytes: Uint8Array): string {
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+}
+
 /**
  * Encrypts sensitive token data prior to storing in browser storage (CWE-312).
  */
@@ -56,12 +64,7 @@ export function encryptToken(token: string): string {
     const combined = new Uint8Array(salt.length + cipherBytes.length);
     combined.set(salt, 0);
     combined.set(cipherBytes, salt.length);
-    let binary = "";
-    for (let i = 0; i < combined.length; i++) {
-        binary += String.fromCharCode(combined[i]);
-    }
-    const base64 = btoa(binary);
-    return `enc:v1:${base64}`;
+    return `enc:v1:${bytesToBase64(combined)}`;
 }
 
 /**
@@ -217,65 +220,31 @@ export async function verifyGitHubAuth(token: string): Promise<AuthStatus> {
 
         const user: GitHubUser = await userRes.json();
 
-        // Step 2: Check membership in msoe-vex organization
-        let isAuthorized = false;
+        // Step 2: Check direct org membership first; run fallback checks in parallel only if needed
+        const authHeaders = {
+            Authorization: `Bearer ${cleanToken}`,
+            Accept: "application/vnd.github.v3+json",
+        };
+        let isAuthorized = await fetch(`https://api.github.com/user/memberships/orgs/${TARGET_ORG}`, {
+            headers: authHeaders,
+        })
+            .then(async (r) => (r.ok ? (await r.json()).state === "active" : false))
+            .catch(() => false);
 
-        // Try direct org membership endpoint
-        try {
-            const orgRes = await fetch(`https://api.github.com/user/memberships/orgs/${TARGET_ORG}`, {
-                headers: {
-                    Authorization: `Bearer ${cleanToken}`,
-                    Accept: "application/vnd.github.v3+json",
-                },
-            });
-
-            if (orgRes.ok) {
-                const orgData = await orgRes.json();
-                if (orgData.state === "active") {
-                    isAuthorized = true;
-                }
-            }
-        } catch {
-            // Ignore error and fall back to repository permissions check
-        }
-
-        // Fallback or confirmation: Check repository push/write permissions on msoe-vex/website
         if (!isAuthorized) {
-            try {
-                const repoRes = await fetch(`https://api.github.com/repos/${TARGET_REPO}`, {
-                    headers: {
-                        Authorization: `Bearer ${cleanToken}`,
-                        Accept: "application/vnd.github.v3+json",
-                    },
-                });
-
-                if (repoRes.ok) {
-                    const repoData = await repoRes.json();
-                    if (repoData.permissions?.push || repoData.permissions?.admin) {
-                        isAuthorized = true;
-                    }
-                }
-            } catch {
-                // Ignore
-            }
-        }
-
-        // Also check if public member of org
-        if (!isAuthorized) {
-            try {
-                const publicMemberRes = await fetch(`https://api.github.com/orgs/${TARGET_ORG}/members/${user.login}`, {
-                    headers: {
-                        Authorization: `Bearer ${cleanToken}`,
-                        Accept: "application/vnd.github.v3+json",
-                    },
-                });
-
-                if (publicMemberRes.status === 204) {
-                    isAuthorized = true;
-                }
-            } catch {
-                // Ignore
-            }
+            const [repoAuthorized, publicAuthorized] = await Promise.all([
+                fetch(`https://api.github.com/repos/${TARGET_REPO}`, { headers: authHeaders })
+                    .then(async (r) => {
+                        if (!r.ok) return false;
+                        const d = await r.json();
+                        return Boolean(d.permissions?.push || d.permissions?.admin);
+                    })
+                    .catch(() => false),
+                fetch(`https://api.github.com/orgs/${TARGET_ORG}/members/${user.login}`, { headers: authHeaders })
+                    .then((r) => r.status === 204)
+                    .catch(() => false),
+            ]);
+            isAuthorized = repoAuthorized || publicAuthorized;
         }
 
         return {

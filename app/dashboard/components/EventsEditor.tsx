@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { RecurringEvent, CustomEvent } from "@/app/data/events";
+import type { BaseEvent, RecurringEvent, CustomEvent } from "@/app/data/events";
 import { DEFAULT_LOCATION, STEM_CENTER_URL } from "@/app/data/events";
 
 interface EventsEditorProps {
@@ -10,66 +10,87 @@ interface EventsEditorProps {
     onChange: (recurring: RecurringEvent[], custom: CustomEvent[]) => void;
 }
 
-export default function EventsEditor({
-    recurringEvents,
-    customEvents,
-    onChange,
-}: EventsEditorProps) {
+const WEEKDAYS: RecurringEvent["dayOfWeek"][] = [
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+];
+const CATEGORIES: CustomEvent["category"][] = ["Competition", "Workshop", "Outreach", "Social"];
+
+function SharedEventFields({
+    event,
+    colSpan,
+    descriptionLabel,
+    onPatch,
+}: {
+    event: BaseEvent;
+    colSpan: "md:col-span-6" | "md:col-span-4";
+    descriptionLabel: string;
+    onPatch: (patch: Partial<BaseEvent>) => void;
+}) {
+    return (
+        <>
+            <div className={colSpan}>
+                <label className="dash-label">Location</label>
+                <input
+                    type="text"
+                    value={event.location}
+                    onChange={(e) => onPatch({ location: e.target.value })}
+                    className="dash-input"
+                />
+            </div>
+            <div className={colSpan}>
+                <label className="dash-label">Location URL</label>
+                <input
+                    type="url"
+                    value={event.locationUrl || ""}
+                    onChange={(e) => onPatch({ locationUrl: e.target.value })}
+                    placeholder="https://..."
+                    className="dash-input font-mono"
+                />
+            </div>
+            <div className="md:col-span-12">
+                <label className="dash-label">{descriptionLabel}</label>
+                <input
+                    type="text"
+                    value={event.description || ""}
+                    onChange={(e) => onPatch({ description: e.target.value })}
+                    className="dash-input"
+                />
+            </div>
+        </>
+    );
+}
+
+export default function EventsEditor({ recurringEvents, customEvents, onChange }: EventsEditorProps) {
     const [activeTab, setActiveTab] = useState<"recurring" | "custom">("recurring");
 
-    // Recurring Events handlers
-    const handleUpdateRecurring = (index: number, updated: RecurringEvent) => {
-        const next = [...recurringEvents];
-        next[index] = updated;
-        onChange(next, customEvents);
-    };
+    const updateAt = <T,>(list: T[], idx: number, patch: Partial<T>): T[] =>
+        list.map((item, i) => (i === idx ? { ...item, ...patch } : item));
 
-    const handleAddRecurring = () => {
-        const newEvt: RecurringEvent = {
-            id: `rec-meeting-${crypto.randomUUID().slice(0, 8)}`,
-            title: "General Team Meeting and Collaboration",
-            dayOfWeek: "Thursday",
-            frequency: "Weekly",
-            time: "6:00 PM - 9:00 PM",
-            location: DEFAULT_LOCATION,
-            locationUrl: STEM_CENTER_URL,
-            description: "Work on robot and related systems.",
-        };
-        onChange([...recurringEvents, newEvt], customEvents);
-    };
-
-    const handleDeleteRecurring = (index: number) => {
-        if (confirm("Delete this recurring meeting?")) {
-            const next = recurringEvents.filter((_, i) => i !== index);
-            onChange(next, customEvents);
-        }
-    };
-
-    // Custom Events handlers
-    const handleUpdateCustom = (index: number, updated: CustomEvent) => {
-        const next = [...customEvents];
-        next[index] = updated;
-        onChange(recurringEvents, next);
-    };
-
-    const handleAddCustom = () => {
-        const newEvt: CustomEvent = {
-            id: `evt-${crypto.randomUUID().slice(0, 8)}`,
-            title: "VEX U Tournament / Workshop",
-            date: "November 15, 2026",
-            category: "Competition",
-            time: "9:00 AM - 5:00 PM",
-            location: DEFAULT_LOCATION,
-            locationUrl: STEM_CENTER_URL,
-            description: "Collegiate competition day.",
-        };
-        onChange(recurringEvents, [...customEvents, newEvt]);
-    };
-
-    const handleDeleteCustom = (index: number) => {
-        if (confirm("Delete this event?")) {
-            const next = customEvents.filter((_, i) => i !== index);
-            onChange(recurringEvents, next);
+    const handleAdd = () => {
+        if (activeTab === "recurring") {
+            const newEvt: RecurringEvent = {
+                id: `rec-meeting-${crypto.randomUUID().slice(0, 8)}`,
+                title: "General Team Meeting and Collaboration",
+                dayOfWeek: "Thursday",
+                frequency: "Weekly",
+                time: "6:00 PM - 9:00 PM",
+                location: DEFAULT_LOCATION,
+                locationUrl: STEM_CENTER_URL,
+                description: "Work on robot and related systems.",
+            };
+            onChange([...recurringEvents, newEvt], customEvents);
+        } else {
+            const newEvt: CustomEvent = {
+                id: `evt-${crypto.randomUUID().slice(0, 8)}`,
+                title: "VEX U Tournament / Workshop",
+                date: "November 15, 2026",
+                category: "Competition",
+                time: "9:00 AM - 5:00 PM",
+                location: DEFAULT_LOCATION,
+                locationUrl: STEM_CENTER_URL,
+                description: "Collegiate competition day.",
+            };
+            onChange(recurringEvents, [...customEvents, newEvt]);
         }
     };
 
@@ -87,14 +108,11 @@ export default function EventsEditor({
                         onClick={() => setActiveTab("custom")}
                         className={`dash-tab px-4 py-2 ${activeTab === "custom" ? "dash-tab-active" : "dash-tab-inactive"}`}
                     >
-                        Upcoming Competitions & Dates ({customEvents.length})
+                        Upcoming Competitions &amp; Dates ({customEvents.length})
                     </button>
                 </div>
 
-                <button
-                    onClick={activeTab === "recurring" ? handleAddRecurring : handleAddCustom}
-                    className="btn-add px-3 py-2"
-                >
+                <button onClick={handleAdd} className="btn-add px-3 py-2">
                     + Add {activeTab === "recurring" ? "Meeting" : "Event"}
                 </button>
             </div>
@@ -102,119 +120,51 @@ export default function EventsEditor({
             {activeTab === "recurring" && (
                 <div className="flex flex-col gap-4">
                     {recurringEvents.map((evt, idx) => (
-                        <div
-                            key={evt.id || `rec-evt-${idx}`}
-                            className="bg-[#1a1a1d] border border-[#2c2c30] p-4 grid grid-cols-1 md:grid-cols-12 gap-3"
-                        >
+                        <div key={evt.id || `rec-evt-${idx}`} className="bg-[#1a1a1d] border border-[#2c2c30] p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
                             <div className="md:col-span-3">
-                                <label className="dash-label">
-                                    Day of Week
-                                </label>
+                                <label className="dash-label">Day of Week</label>
                                 <select
                                     value={evt.dayOfWeek}
                                     onChange={(e) =>
-                                        handleUpdateRecurring(idx, {
-                                            ...evt,
-                                            dayOfWeek: e.target.value as RecurringEvent["dayOfWeek"],
-                                        })
+                                        onChange(updateAt(recurringEvents, idx, { dayOfWeek: e.target.value as RecurringEvent["dayOfWeek"] }), customEvents)
                                     }
                                     className="dash-input"
                                 >
-                                    {[
-                                        "Monday",
-                                        "Tuesday",
-                                        "Wednesday",
-                                        "Thursday",
-                                        "Friday",
-                                        "Saturday",
-                                        "Sunday",
-                                    ].map((d) => (
-                                        <option key={d} value={d}>
-                                            {d}
-                                        </option>
-                                    ))}
+                                    {WEEKDAYS.map((d) => <option key={d} value={d}>{d}</option>)}
                                 </select>
                             </div>
-
                             <div className="md:col-span-3">
-                                <label className="dash-label">
-                                    Time Range
-                                </label>
+                                <label className="dash-label">Time Range</label>
                                 <input
                                     type="text"
                                     value={evt.time}
-                                    onChange={(e) =>
-                                        handleUpdateRecurring(idx, { ...evt, time: e.target.value })
-                                    }
+                                    onChange={(e) => onChange(updateAt(recurringEvents, idx, { time: e.target.value }), customEvents)}
                                     className="dash-input"
                                 />
                             </div>
-
                             <div className="md:col-span-5">
-                                <label className="dash-label">
-                                    Meeting Title
-                                </label>
+                                <label className="dash-label">Meeting Title</label>
                                 <input
                                     type="text"
                                     value={evt.title}
-                                    onChange={(e) =>
-                                        handleUpdateRecurring(idx, { ...evt, title: e.target.value })
-                                    }
+                                    onChange={(e) => onChange(updateAt(recurringEvents, idx, { title: e.target.value }), customEvents)}
                                     className="dash-input"
                                 />
                             </div>
-
                             <div className="md:col-span-1 flex items-end justify-end">
                                 <button
-                                    onClick={() => handleDeleteRecurring(idx)}
+                                    onClick={() => confirm("Delete this recurring meeting?") && onChange(recurringEvents.filter((_, i) => i !== idx), customEvents)}
                                     className="dash-delete-btn p-1.5"
                                 >
                                     Delete
                                 </button>
                             </div>
-
-                            <div className="md:col-span-6">
-                                <label className="dash-label">
-                                    Location
-                                </label>
-                                <input
-                                    type="text"
-                                    value={evt.location}
-                                    onChange={(e) =>
-                                        handleUpdateRecurring(idx, { ...evt, location: e.target.value })
-                                    }
-                                    className="dash-input"
-                                />
-                            </div>
-
-                            <div className="md:col-span-6">
-                                <label className="dash-label">
-                                    Location URL
-                                </label>
-                                <input
-                                    type="url"
-                                    value={evt.locationUrl || ""}
-                                    onChange={(e) =>
-                                        handleUpdateRecurring(idx, { ...evt, locationUrl: e.target.value })
-                                    }
-                                    placeholder="https://..."
-                                    className="dash-input font-mono"
-                                />
-                            </div>
-
-                            <div className="md:col-span-12">
-                                <label className="dash-label">
-                                    Description / Agenda
-                                </label>
-                                <input
-                                    type="text"
-                                    value={evt.description || ""}
-                                    onChange={(e) =>
-                                        handleUpdateRecurring(idx, { ...evt, description: e.target.value })
-                                    }
-                                    className="dash-input"
-                                />
-                            </div>
+                            <SharedEventFields
+                                event={evt}
+                                colSpan="md:col-span-6"
+                                descriptionLabel="Description / Agenda"
+                                onPatch={(patch) => onChange(updateAt<RecurringEvent>(recurringEvents, idx, patch), customEvents)}
+                            />
                         </div>
                     ))}
                 </div>
@@ -228,126 +178,61 @@ export default function EventsEditor({
                         </p>
                     )}
                     {customEvents.map((evt, idx) => (
-                        <div
-                            key={evt.id || `cust-evt-${idx}`}
-                            className="bg-[#1a1a1d] border border-[#2c2c30] p-4 grid grid-cols-1 md:grid-cols-12 gap-3"
-                        >
+                        <div key={evt.id || `cust-evt-${idx}`} className="bg-[#1a1a1d] border border-[#2c2c30] p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
                             <div className="md:col-span-3">
-                                <label className="dash-label">
-                                    Date
-                                </label>
+                                <label className="dash-label">Date</label>
                                 <input
                                     type="text"
                                     value={evt.date}
-                                    onChange={(e) =>
-                                        handleUpdateCustom(idx, { ...evt, date: e.target.value })
-                                    }
+                                    onChange={(e) => onChange(recurringEvents, updateAt(customEvents, idx, { date: e.target.value }))}
                                     placeholder="e.g. November 14, 2026"
                                     className="dash-input"
                                 />
                             </div>
-
                             <div className="md:col-span-3">
-                                <label className="dash-label">
-                                    Category
-                                </label>
+                                <label className="dash-label">Category</label>
                                 <select
                                     value={evt.category}
                                     onChange={(e) =>
-                                        handleUpdateCustom(idx, {
-                                            ...evt,
-                                            category: e.target.value as CustomEvent["category"],
-                                        })
+                                        onChange(recurringEvents, updateAt(customEvents, idx, { category: e.target.value as CustomEvent["category"] }))
                                     }
                                     className="dash-input"
                                 >
-                                    {["Competition", "Workshop", "Outreach", "Social"].map((c) => (
-                                        <option key={c} value={c}>
-                                            {c}
-                                        </option>
-                                    ))}
+                                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                                 </select>
                             </div>
-
                             <div className="md:col-span-5">
-                                <label className="dash-label">
-                                    Event Title
-                                </label>
+                                <label className="dash-label">Event Title</label>
                                 <input
                                     type="text"
                                     value={evt.title}
-                                    onChange={(e) =>
-                                        handleUpdateCustom(idx, { ...evt, title: e.target.value })
-                                    }
+                                    onChange={(e) => onChange(recurringEvents, updateAt(customEvents, idx, { title: e.target.value }))}
                                     className="dash-input"
                                 />
                             </div>
-
                             <div className="md:col-span-1 flex items-end justify-end">
                                 <button
-                                    onClick={() => handleDeleteCustom(idx)}
+                                    onClick={() => confirm("Delete this event?") && onChange(recurringEvents, customEvents.filter((_, i) => i !== idx))}
                                     className="dash-delete-btn p-1.5"
                                 >
                                     Delete
                                 </button>
                             </div>
-
                             <div className="md:col-span-4">
-                                <label className="dash-label">
-                                    Time
-                                </label>
+                                <label className="dash-label">Time</label>
                                 <input
                                     type="text"
                                     value={evt.time}
-                                    onChange={(e) =>
-                                        handleUpdateCustom(idx, { ...evt, time: e.target.value })
-                                    }
+                                    onChange={(e) => onChange(recurringEvents, updateAt(customEvents, idx, { time: e.target.value }))}
                                     className="dash-input"
                                 />
                             </div>
-
-                            <div className="md:col-span-4">
-                                <label className="dash-label">
-                                    Location
-                                </label>
-                                <input
-                                    type="text"
-                                    value={evt.location}
-                                    onChange={(e) =>
-                                        handleUpdateCustom(idx, { ...evt, location: e.target.value })
-                                    }
-                                    className="dash-input"
-                                />
-                            </div>
-
-                            <div className="md:col-span-4">
-                                <label className="dash-label">
-                                    Location URL
-                                </label>
-                                <input
-                                    type="url"
-                                    value={evt.locationUrl || ""}
-                                    onChange={(e) =>
-                                        handleUpdateCustom(idx, { ...evt, locationUrl: e.target.value })
-                                    }
-                                    placeholder="https://..."
-                                    className="dash-input font-mono"
-                                />
-                            </div>
-
-                            <div className="md:col-span-12">
-                                <label className="dash-label">
-                                    Description
-                                </label>
-                                <input
-                                    type="text"
-                                    value={evt.description || ""}
-                                    onChange={(e) =>
-                                        handleUpdateCustom(idx, { ...evt, description: e.target.value })
-                                    }
-                                    className="dash-input"
-                                />
-                            </div>
+                            <SharedEventFields
+                                event={evt}
+                                colSpan="md:col-span-4"
+                                descriptionLabel="Description"
+                                onPatch={(patch) => onChange(recurringEvents, updateAt<CustomEvent>(customEvents, idx, patch))}
+                            />
                         </div>
                     ))}
                 </div>
@@ -355,4 +240,3 @@ export default function EventsEditor({
         </div>
     );
 }
-
